@@ -1,0 +1,55 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+class RolePermissionSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $permissions = [
+            'dashboard-access',
+            'kategori-kelola',
+            'satuan-kelola',
+            'produk-kelola',
+            'pelanggan-kelola',
+            'supplier-kelola',
+            'outlet-kelola',
+            'gudang-kelola',
+            'kasir-akses',
+            'laporan-lihat',
+            'pengguna-kelola',
+        ];
+
+        foreach ($permissions as $name) {
+            Permission::firstOrCreate(['name' => $name]);
+        }
+
+        $owner = Role::firstOrCreate(['name' => 'owner']);
+        $owner->syncPermissions($permissions);
+
+        $admin = Role::firstOrCreate(['name' => 'admin']);
+        $admin->syncPermissions([
+            'dashboard-access',
+            'kategori-kelola',
+            'satuan-kelola',
+            'produk-kelola',
+            'pelanggan-kelola',
+            'supplier-kelola',
+            'outlet-kelola',
+            'gudang-kelola',
+            'kasir-akses',
+            'laporan-lihat',
+        ]);
+
+        $kasir = Role::firstOrCreate(['name' => 'kasir']);
+        $kasir->syncPermissions([
+            'dashboard-access',
+            'kasir-akses',
+            'pelanggan-kelola',
+        ]);
+    }
+}
