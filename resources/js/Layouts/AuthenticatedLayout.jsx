@@ -3,6 +3,8 @@ import { useState } from 'react';
 
 const NAV_ITEMS = [
     { label: 'Dasbor', href: 'dashboard', pattern: 'dashboard' },
+    { label: 'Kasir', href: 'kasir.index', pattern: 'kasir.*' },
+    { label: 'Penjualan', href: 'penjualan.index', pattern: 'penjualan.*' },
     { label: 'Produk', href: 'produk.index', pattern: 'produk.*' },
     { label: 'Kategori', href: 'kategori.index', pattern: 'kategori.*' },
     { label: 'Satuan', href: 'satuan.index', pattern: 'satuan.*' },
