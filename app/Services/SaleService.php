@@ -1,0 +1,350 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Outlet;
+use App\Models\Product;
+use App\Models\Sale;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class SaleService
+{
+    /**
+     * Hitung total keranjang: subtotal, diskon global, PPN 11%, grand total.
+     *
+     * @param  array<int, array{price: float, qty: int, discount?: float}>  $items
+     * @return array{subtotal: float, discount_total: float, tax_total: float, grand_total: float}
+     */
+    public function calculate(array $items, float $globalDiscountPercent = 0, string $taxMode = 'exclusive', bool $taxEnabled = true): array
+    {
+        $subtotal = 0;
+
+        foreach ($items as $item) {
+            $price = (float) $item['price'];
+            $qty = (int) $item['qty'];
+            $discount = (float) ($item['discount'] ?? 0);
+
+            if ($qty < 1) {
+                throw ValidationException::withMessages(['items' => 'Jumlah tiap barang minimal 1.']);
+            }
+
+            if ($discount < 0 || $discount >= $price) {
+                throw ValidationException::withMessages(['items' => 'Diskon per barang harus di bawah harga jual.']);
+            }
+
+            $subtotal += ($price - $discount) * $qty;
+        }
+
+        $subtotal = round($subtotal, 2);
+
+        if ($globalDiscountPercent < 0 || $globalDiscountPercent > 100) {
+            throw ValidationException::withMessages(['global_discount_percent' => 'Diskon global harus 0 sampai 100 persen.']);
+        }
+
+        $discountTotal = round($subtotal * $globalDiscountPercent / 100, 2);
+        $taxable = round($subtotal - $discountTotal, 2);
+
+        $taxTotal = 0;
+
+        if ($taxEnabled) {
+            if ($taxMode === 'inclusive') {
+                $taxTotal = round($taxable * Sale::TAX_RATE / (1 + Sale::TAX_RATE), 2);
+            } elseif ($taxMode === 'exclusive') {
+                $taxTotal = round($taxable * Sale::TAX_RATE, 2);
+            } else {
+                throw ValidationException::withMessages(['tax_mode' => 'Mode PPN tidak dikenal.']);
+            }
+        }
+
+        $grandTotal = $taxMode === 'inclusive' || ! $taxEnabled
+            ? $taxable
+            : round($taxable + $taxTotal, 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'discount_total' => $discountTotal,
+            'tax_total' => $taxTotal,
+            'grand_total' => $grandTotal,
+        ];
+    }
+
+    /**
+     * Buat transaksi baru dari keranjang dan selesaikan pembayarannya.
+     * Stok berkurang di dalam satu transaksi database.
+     *
+     * @param  array{outlet_id: int, customer_id?: int|null, items: array, payments: array, global_discount_percent?: float, tax_mode?: string, tax_enabled?: bool, notes?: string|null}  $data
+     */
+    public function checkout(int $userId, array $data): Sale
+    {
+        return DB::transaction(function () use ($userId, $data) {
+            $outlet = Outlet::findOrFail($data['outlet_id']);
+
+            $totals = $this->calculate(
+                $data['items'],
+                (float) ($data['global_discount_percent'] ?? 0),
+                $data['tax_mode'] ?? 'exclusive',
+                (bool) ($data['tax_enabled'] ?? true),
+            );
+
+            $payments = $this->validatePayments($data['payments'], $totals['grand_total']);
+
+            $sale = Sale::create([
+                'outlet_id' => $outlet->id,
+                'user_id' => $userId,
+                'customer_id' => $data['customer_id'] ?? null,
+                'invoice_number' => $this->generateInvoiceNumber($outlet),
+                'status' => Sale::STATUS_COMPLETED,
+                'subtotal' => $totals['subtotal'],
+                'discount_total' => $totals['discount_total'],
+                'tax_total' => $totals['tax_total'],
+                'tax_mode' => $data['tax_mode'] ?? 'exclusive',
+                'grand_total' => $totals['grand_total'],
+                'paid_total' => $payments['paid_total'],
+                'change_total' => $payments['change_total'],
+                'notes' => $data['notes'] ?? null,
+                'completed_at' => now(),
+            ]);
+
+            $this->storeItemsAndDeductStock($sale, $data['items']);
+            $this->storePayments($sale, $data['payments']);
+
+            return $sale->fresh(['items', 'payments']);
+        });
+    }
+
+    /**
+     * Simpan keranjang sebagai transaksi ditahan. Stok belum berkurang.
+     */
+    public function hold(int $userId, array $data): Sale
+    {
+        return DB::transaction(function () use ($userId, $data) {
+            $outlet = Outlet::findOrFail($data['outlet_id']);
+
+            $totals = $this->calculate(
+                $data['items'],
+                (float) ($data['global_discount_percent'] ?? 0),
+                $data['tax_mode'] ?? 'exclusive',
+                (bool) ($data['tax_enabled'] ?? true),
+            );
+
+            $sale = Sale::create([
+                'outlet_id' => $outlet->id,
+                'user_id' => $userId,
+                'customer_id' => $data['customer_id'] ?? null,
+                'invoice_number' => $this->generateInvoiceNumber($outlet),
+                'status' => Sale::STATUS_HELD,
+                'subtotal' => $totals['subtotal'],
+                'discount_total' => $totals['discount_total'],
+                'tax_total' => $totals['tax_total'],
+                'tax_mode' => $data['tax_mode'] ?? 'exclusive',
+                'grand_total' => $totals['grand_total'],
+                'held_label' => $data['held_label'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            foreach ($data['items'] as $item) {
+                $product = Product::findOrFail($item['product_id']);
+
+                $sale->items()->create([
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'price' => $product->selling_price,
+                    'discount' => (float) ($item['discount'] ?? 0),
+                    'qty' => (int) $item['qty'],
+                    'subtotal' => round(((float) $product->selling_price - (float) ($item['discount'] ?? 0)) * (int) $item['qty'], 2),
+                ]);
+            }
+
+            return $sale->fresh(['items']);
+        });
+    }
+
+    /**
+     * Selesaikan transaksi yang ditahan: validasi stok ulang, kurangi stok,
+     * catat pembayaran.
+     */
+    public function completeHeld(Sale $sale, array $payments): Sale
+    {
+        if (! $sale->isHeld()) {
+            throw ValidationException::withMessages(['sale' => 'Hanya transaksi ditahan yang bisa diselesaikan.']);
+        }
+
+        return DB::transaction(function () use ($sale, $payments) {
+            $sale->load('items');
+            $paid = $this->validatePayments($payments, (float) $sale->grand_total);
+
+            foreach ($sale->items as $item) {
+                $this->deductStock($sale->outlet_id, $item->product_id, $item->qty);
+            }
+
+            $sale->update([
+                'status' => Sale::STATUS_COMPLETED,
+                'paid_total' => $paid['paid_total'],
+                'change_total' => $paid['change_total'],
+                'completed_at' => now(),
+            ]);
+
+            $this->storePayments($sale, $payments);
+
+            return $sale->fresh(['items', 'payments']);
+        });
+    }
+
+    /**
+     * Batalkan transaksi selesai: stok dikembalikan, status jadi voided.
+     */
+    public function void(Sale $sale, ?string $reason): Sale
+    {
+        if (! $sale->isCompleted()) {
+            throw ValidationException::withMessages(['sale' => 'Hanya transaksi selesai yang bisa dibatalkan.']);
+        }
+
+        return DB::transaction(function () use ($sale, $reason) {
+            $sale->load('items');
+
+            foreach ($sale->items as $item) {
+                $this->restoreStock($sale->outlet_id, $item->product_id, $item->qty);
+            }
+
+            $sale->update([
+                'status' => Sale::STATUS_VOIDED,
+                'void_reason' => $reason,
+                'voided_at' => now(),
+            ]);
+
+            return $sale->fresh(['items', 'payments']);
+        });
+    }
+
+    /**
+     * @param  array<int, array{method: string, amount: float, reference?: string|null}>  $payments
+     * @return array{paid_total: float, change_total: float}
+     */
+    private function validatePayments(array $payments, float $grandTotal): array
+    {
+        if (count($payments) === 0) {
+            throw ValidationException::withMessages(['payments' => 'Minimal satu pembayaran.']);
+        }
+
+        $paidTotal = 0;
+        $hasCash = false;
+
+        foreach ($payments as $payment) {
+            if (! in_array($payment['method'], Sale::PAYMENT_METHODS, true)) {
+                throw ValidationException::withMessages(['payments' => 'Metode pembayaran tidak dikenal.']);
+            }
+
+            if ((float) $payment['amount'] <= 0) {
+                throw ValidationException::withMessages(['payments' => 'Jumlah pembayaran harus lebih dari 0.']);
+            }
+
+            if ($payment['method'] === 'tunai') {
+                $hasCash = true;
+            }
+
+            $paidTotal += (float) $payment['amount'];
+        }
+
+        $paidTotal = round($paidTotal, 2);
+
+        if ($paidTotal < $grandTotal) {
+            throw ValidationException::withMessages(['payments' => 'Pembayaran kurang Rp'.number_format($grandTotal - $paidTotal, 0, ',', '.').'.']);
+        }
+
+        if (! $hasCash && $paidTotal > $grandTotal) {
+            throw ValidationException::withMessages(['payments' => 'Pembayaran non-tunai harus pas dengan total.']);
+        }
+
+        return [
+            'paid_total' => $paidTotal,
+            'change_total' => round($paidTotal - $grandTotal, 2),
+        ];
+    }
+
+    private function storeItemsAndDeductStock(Sale $sale, array $items): void
+    {
+        foreach ($items as $item) {
+            $product = Product::lockForUpdate()->findOrFail($item['product_id']);
+
+            if ($product->stock < (int) $item['qty']) {
+                throw ValidationException::withMessages(['items' => 'Stok '.$product->name.' tidak cukup (tersisa '.$product->stock.').']);
+            }
+
+            $sale->items()->create([
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'price' => $product->selling_price,
+                'discount' => (float) ($item['discount'] ?? 0),
+                'qty' => (int) $item['qty'],
+                'subtotal' => round(((float) $product->selling_price - (float) ($item['discount'] ?? 0)) * (int) $item['qty'], 2),
+            ]);
+
+            $this->deductStock($sale->outlet_id, $product->id, (int) $item['qty']);
+        }
+    }
+
+    private function storePayments(Sale $sale, array $payments): void
+    {
+        foreach ($payments as $payment) {
+            $sale->payments()->create([
+                'method' => $payment['method'],
+                'amount' => (float) $payment['amount'],
+                'reference' => $payment['reference'] ?? null,
+            ]);
+        }
+    }
+
+    private function deductStock(int $outletId, int $productId, int $qty): void
+    {
+        $product = Product::lockForUpdate()->findOrFail($productId);
+
+        if ($product->stock < $qty) {
+            throw ValidationException::withMessages(['items' => 'Stok '.$product->name.' tidak cukup (tersisa '.$product->stock.').']);
+        }
+
+        $product->decrement('stock', $qty);
+
+        $warehouse = Outlet::find($outletId)?->warehouses()->orderBy('id')->first();
+
+        if ($warehouse && $warehouse->products()->where('product_id', $productId)->exists()) {
+            $warehouse->products()->updateExistingPivot($productId, [
+                'stock' => DB::raw('GREATEST(stock - '.$qty.', 0)'),
+            ]);
+        }
+    }
+
+    private function restoreStock(int $outletId, int $productId, int $qty): void
+    {
+        $product = Product::lockForUpdate()->findOrFail($productId);
+        $product->increment('stock', $qty);
+
+        $warehouse = Outlet::find($outletId)?->warehouses()->orderBy('id')->first();
+
+        if ($warehouse && $warehouse->products()->where('product_id', $productId)->exists()) {
+            $warehouse->products()->updateExistingPivot($productId, [
+                'stock' => DB::raw('stock + '.$qty),
+            ]);
+        }
+    }
+
+    private function generateInvoiceNumber(Outlet $outlet): string
+    {
+        $date = now()->format('Ymd');
+        $prefix = 'INV-'.$outlet->code.'-'.$date.'-';
+
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $sequence = Sale::where('outlet_id', $outlet->id)
+                ->where('invoice_number', 'like', $prefix.'%')
+                ->count() + 1;
+
+            $number = $prefix.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+
+            if (! Sale::where('invoice_number', $number)->exists()) {
+                return $number;
+            }
+        }
+
+        throw ValidationException::withMessages(['invoice' => 'Gagal membuat nomor struk, coba lagi.']);
+    }
+}
