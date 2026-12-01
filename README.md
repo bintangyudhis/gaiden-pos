@@ -98,6 +98,9 @@ di hari API).
 | `GET /api/v1/products` | Daftar produk aktif, `search`, `category_id`, `per_page` (maks 100) |
 | `GET /api/v1/products/{id}` | Satu produk beserta kategori dan satuan |
 | `GET /api/v1/categories` | Daftar kategori aktif beserta jumlah produk |
+| `GET /api/v1/sales` | Daftar penjualan, filter `outlet_id`, `status`, `search`, `per_page` (maks 100) |
+| `GET /api/v1/sales/{id}` | Satu penjualan beserta barang dan pembayaran |
+| `POST /api/v1/sales` | Buat transaksi kasir (keranjang + pembayaran), harga dihitung server |
 
 Contoh:
 
@@ -114,7 +117,7 @@ online (lihat issue #10).
 
 1. Scaffold + autentikasi + dasbor (Hari 1, selesai)
 2. Master data produk/kategori/satuan, pelanggan, pemasok
-3. Kasir: keranjang, tahan/lanjutkan, pembayaran, struk
+3. Kasir: keranjang, tahan/lanjutkan, pembayaran, struk (Hari 2, selesai)
 4. Stok multi-gudang, transfer, opname
 5. Pembelian, penerimaan barang, hutang pemasok
 6. Promo, diskon, PPN 11%, loyalty member
@@ -138,3 +141,12 @@ Daftar issue rencana fitur ada di tab Issues repo ini (#1-#10).
 Hari 1 (30 Nov 2026): scaffold, autentikasi + peran, master data (kategori,
 satuan, produk, pelanggan, pemasok, outlet, gudang), API v1 baca, 43 tes.
 Kasir dan modul transaksi belum ada.
+
+Hari 2 (1 Des 2026): modul kasir selesai (issue #4). Layar kasir (cari produk
+dan scan barcode, keranjang multi-item, diskon per barang dan diskon global,
+PPN 11% exclusive/inclusive, pembayaran tunai/transfer/QRIS/debit/kartu
+termasuk split payment dan kembalian), tahan dan lanjutkan transaksi, struk
+80mm siap cetak, riwayat penjualan beserta filter dan ringkasan omzet,
+batalkan transaksi mengembalikan stok. Stok berkurang dalam satu transaksi
+database dengan kunci baris supaya tidak terjual melebihi stok. API v1
+penjualan (lihat, buat) ditambah. Total 63 tes, 199 assertions, semua lolos.
