@@ -1,11 +1,13 @@
 <?php
 
+use App\Http\Controllers\CashierController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OutletController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\WarehouseController;
@@ -55,6 +57,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('gudang', WarehouseController::class)
         ->except(['create', 'edit', 'show'])
         ->middleware('permission:gudang-kelola');
+
+    Route::middleware('permission:kasir-akses')->group(function () {
+        Route::get('/kasir', [CashierController::class, 'index'])->name('kasir.index');
+        Route::get('/kasir/produk', [CashierController::class, 'searchProducts'])->name('kasir.produk');
+        Route::post('/kasir', [CashierController::class, 'store'])->name('kasir.store');
+        Route::post('/kasir/tahan', [CashierController::class, 'hold'])->name('kasir.hold');
+        Route::post('/kasir/{sale}/selesaikan', [CashierController::class, 'completeHeld'])->name('kasir.complete');
+        Route::delete('/kasir/{sale}', [CashierController::class, 'destroyHeld'])->name('kasir.destroy-held');
+    });
+
+    Route::middleware('permission:penjualan-lihat')->group(function () {
+        Route::get('/penjualan', [SaleController::class, 'index'])->name('penjualan.index');
+        Route::get('/penjualan/{penjualan}', [SaleController::class, 'show'])->name('penjualan.show');
+        Route::get('/penjualan/{penjualan}/struk', [SaleController::class, 'receipt'])->name('penjualan.struk');
+    });
+
+    Route::post('/penjualan/{penjualan}/batal', [SaleController::class, 'void'])
+        ->middleware('permission:penjualan-batalkan')
+        ->name('penjualan.void');
 });
 
 Route::middleware('auth')->group(function () {
