@@ -45,7 +45,7 @@ class SaleService
         $discountTotal = round($subtotal * $globalDiscountPercent / 100, 2);
         $taxable = round($subtotal - $discountTotal, 2);
 
-        $taxTotal = 0;
+        $taxTotal = 0.0;
 
         if ($taxEnabled) {
             if ($taxMode === 'inclusive') {
@@ -243,6 +243,10 @@ class SaleService
             }
 
             $product = $query->findOrFail($item['product_id']);
+
+            if ($lock && $product->stock < (int) $item['qty']) {
+                throw ValidationException::withMessages(['items' => 'Stok '.$product->name.' tidak cukup (tersisa '.$product->stock.').']);
+            }
 
             $resolved[] = [
                 'product_id' => $product->id,
