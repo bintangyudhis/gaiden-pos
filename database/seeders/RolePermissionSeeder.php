@@ -20,6 +20,8 @@ class RolePermissionSeeder extends Seeder
             'outlet-kelola',
             'gudang-kelola',
             'kasir-akses',
+            'penjualan-lihat',
+            'penjualan-batalkan',
             'laporan-lihat',
             'pengguna-kelola',
         ];
@@ -42,6 +44,8 @@ class RolePermissionSeeder extends Seeder
             'outlet-kelola',
             'gudang-kelola',
             'kasir-akses',
+            'penjualan-lihat',
+            'penjualan-batalkan',
             'laporan-lihat',
         ]);
 
@@ -49,6 +53,7 @@ class RolePermissionSeeder extends Seeder
         $kasir->syncPermissions([
             'dashboard-access',
             'kasir-akses',
+            'penjualan-lihat',
             'pelanggan-kelola',
         ]);
     }
