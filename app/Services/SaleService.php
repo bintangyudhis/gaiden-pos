@@ -80,8 +80,10 @@ class SaleService
         return DB::transaction(function () use ($userId, $data) {
             $outlet = Outlet::findOrFail($data['outlet_id']);
 
+            $items = $this->resolvePrices($data['items'], true);
+
             $totals = $this->calculate(
-                $data['items'],
+                $items,
                 (float) ($data['global_discount_percent'] ?? 0),
                 $data['tax_mode'] ?? 'exclusive',
                 (bool) ($data['tax_enabled'] ?? true),
@@ -106,7 +108,7 @@ class SaleService
                 'completed_at' => now(),
             ]);
 
-            $this->storeItemsAndDeductStock($sale, $data['items']);
+            $this->storeItemsAndDeductStock($sale, $items);
             $this->storePayments($sale, $data['payments']);
 
             return $sale->fresh(['items', 'payments']);
@@ -121,8 +123,10 @@ class SaleService
         return DB::transaction(function () use ($userId, $data) {
             $outlet = Outlet::findOrFail($data['outlet_id']);
 
+            $items = $this->resolvePrices($data['items'], false);
+
             $totals = $this->calculate(
-                $data['items'],
+                $items,
                 (float) ($data['global_discount_percent'] ?? 0),
                 $data['tax_mode'] ?? 'exclusive',
                 (bool) ($data['tax_enabled'] ?? true),
@@ -143,7 +147,7 @@ class SaleService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            foreach ($data['items'] as $item) {
+            foreach ($items as $item) {
                 $product = Product::findOrFail($item['product_id']);
 
                 $sale->items()->create([
@@ -215,6 +219,36 @@ class SaleService
 
             return $sale->fresh(['items', 'payments']);
         });
+    }
+
+    /**
+     * Isi harga jual tiap baris dari produk di database. Harga dari klien
+     * tidak pernah dipercaya: yang dipakai selalu harga di server.
+     *
+     * @return array<int, array{product_id: int, qty: int, discount: float, price: float}>
+     */
+    private function resolvePrices(array $items, bool $lock): array
+    {
+        $resolved = [];
+
+        foreach ($items as $item) {
+            $query = Product::query();
+
+            if ($lock) {
+                $query->lockForUpdate();
+            }
+
+            $product = $query->findOrFail($item['product_id']);
+
+            $resolved[] = [
+                'product_id' => $product->id,
+                'qty' => (int) $item['qty'],
+                'discount' => (float) ($item['discount'] ?? 0),
+                'price' => (float) $product->selling_price,
+            ];
+        }
+
+        return $resolved;
     }
 
     /**
