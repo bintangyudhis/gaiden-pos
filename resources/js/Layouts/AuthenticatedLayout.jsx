@@ -12,6 +12,9 @@ const NAV_ITEMS = [
     { label: 'Pemasok', href: 'pemasok.index', pattern: 'pemasok.*' },
     { label: 'Outlet', href: 'outlet.index', pattern: 'outlet.*' },
     { label: 'Gudang', href: 'gudang.index', pattern: 'gudang.*' },
+    { label: 'Stok', href: 'stok.index', pattern: 'stok.*' },
+    { label: 'Transfer Stok', href: 'transfer.index', pattern: 'transfer.*' },
+    { label: 'Opname', href: 'opname.index', pattern: 'opname.*' },
 ];
 
 function SidebarContent({ onNavigate }) {
