@@ -35,8 +35,8 @@ class StockOpnameTest extends TestCase
         $this->kasir = User::factory()->create();
         $this->kasir->assignRole('kasir');
         $this->utama = Warehouse::factory()->create(['name' => 'Gudang Utama']);
-        $this->kopi = Product::factory()->create(['name' => 'Kopi', 'stock' => 50]);
-        $this->teh = Product::factory()->create(['name' => 'Teh', 'stock' => 30]);
+        $this->kopi = Product::factory()->create(['name' => 'Kopi', 'stock' => 50, 'selling_price' => 12000]);
+        $this->teh = Product::factory()->create(['name' => 'Teh', 'stock' => 30, 'selling_price' => 7000]);
         $this->kopi->warehouses()->attach($this->utama->id, ['stock' => 50, 'min_stock' => 5]);
         $this->teh->warehouses()->attach($this->utama->id, ['stock' => 30, 'min_stock' => 5]);
     }

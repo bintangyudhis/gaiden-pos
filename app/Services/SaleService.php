@@ -349,14 +349,15 @@ class SaleService
         }
 
         $warehouse = Outlet::find($outletId)?->warehouses()->orderBy('id')->first();
-        $pivotBefore = $warehouse ? $this->stock->warehouseStock($product, $warehouse) : null;
+        $pivotBefore = $this->lockedPivotStock($productId, $warehouse?->id);
 
         $product->decrement('stock', $qty);
 
-        if ($warehouse && $warehouse->products()->where('product_id', $productId)->exists()) {
-            $warehouse->products()->updateExistingPivot($productId, [
-                'stock' => DB::raw('GREATEST(stock - '.$qty.', 0)'),
-            ]);
+        if ($warehouse && $pivotBefore !== null) {
+            DB::table('product_warehouse')
+                ->where('product_id', $productId)
+                ->where('warehouse_id', $warehouse->id)
+                ->update(['stock' => max($pivotBefore - $qty, 0), 'updated_at' => now()]);
         }
 
         if ($sale && $warehouse) {
@@ -380,14 +381,15 @@ class SaleService
         $product = Product::lockForUpdate()->findOrFail($productId);
 
         $warehouse = Outlet::find($outletId)?->warehouses()->orderBy('id')->first();
-        $pivotBefore = $warehouse ? $this->stock->warehouseStock($product, $warehouse) : null;
+        $pivotBefore = $this->lockedPivotStock($productId, $warehouse?->id);
 
         $product->increment('stock', $qty);
 
-        if ($warehouse && $warehouse->products()->where('product_id', $productId)->exists()) {
-            $warehouse->products()->updateExistingPivot($productId, [
-                'stock' => DB::raw('stock + '.$qty),
-            ]);
+        if ($warehouse && $pivotBefore !== null) {
+            DB::table('product_warehouse')
+                ->where('product_id', $productId)
+                ->where('warehouse_id', $warehouse->id)
+                ->update(['stock' => $pivotBefore + $qty, 'updated_at' => now()]);
         }
 
         if ($sale && $warehouse) {
@@ -404,6 +406,25 @@ class SaleService
                 ($pivotBefore ?? 0) + $qty,
             );
         }
+    }
+
+    /**
+     * Stok pivot produk di satu gudang, dibaca dengan kunci baris.
+     * null bila produk belum dialokasikan ke gudang itu.
+     */
+    private function lockedPivotStock(int $productId, ?int $warehouseId): ?int
+    {
+        if ($warehouseId === null) {
+            return null;
+        }
+
+        $row = DB::table('product_warehouse')
+            ->where('product_id', $productId)
+            ->where('warehouse_id', $warehouseId)
+            ->lockForUpdate()
+            ->first();
+
+        return $row ? (int) $row->stock : null;
     }
 
     private function generateInvoiceNumber(Outlet $outlet): string
