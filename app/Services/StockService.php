@@ -283,6 +283,124 @@ class StockService
     }
 
     /**
+     * Buat opname draf: stok tercatat tiap produk disalin dari gudang
+     * saat opname dibuat, jadi selisih dihitung terhadap angka itu.
+     *
+     * @param  array{warehouse_id: int, product_ids: array<int, int>, notes?: string|null}  $data
+     */
+    public function createOpname(int $userId, array $data): StockOpname
+    {
+        $warehouse = Warehouse::findOrFail($data['warehouse_id']);
+        $productIds = array_values(array_unique(array_map('intval', $data['product_ids'] ?? [])));
+
+        if (count($productIds) === 0) {
+            throw ValidationException::withMessages(['product_ids' => 'Minimal satu produk.']);
+        }
+
+        $products = Product::active()->whereIn('id', $productIds)->get();
+
+        if ($products->count() !== count($productIds)) {
+            throw ValidationException::withMessages(['product_ids' => 'Ada produk yang tidak ditemukan atau tidak aktif.']);
+        }
+
+        return DB::transaction(function () use ($userId, $warehouse, $products, $data) {
+            $opname = StockOpname::create([
+                'number' => $this->generateNumber('OPN', StockOpname::class),
+                'warehouse_id' => $warehouse->id,
+                'created_by' => $userId,
+                'status' => StockOpname::STATUS_DRAFT,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            foreach ($products as $product) {
+                $opname->items()->create([
+                    'product_id' => $product->id,
+                    'recorded_stock' => $this->warehouseStock($product, $warehouse),
+                ]);
+            }
+
+            return $opname->fresh('items');
+        });
+    }
+
+    /**
+     * Selesaikan opname: tiap barang yang hasil hitungnya berbeda
+     * disesuaikan stoknya dan selisihnya dicatat sebagai mutasi opname.
+     * Barang tanpa hasil hitung dilewati (dianggap sama dengan catatan).
+     *
+     * @param  array<int, array{product_id: int, counted_stock: int}>  $counts
+     */
+    public function completeOpname(int $userId, StockOpname $opname, array $counts): StockOpname
+    {
+        if (! $opname->isDraft()) {
+            throw ValidationException::withMessages(['opname' => 'Hanya opname draf yang bisa diselesaikan.']);
+        }
+
+        $byProduct = [];
+
+        foreach ($counts as $count) {
+            $byProduct[(int) $count['product_id']] = (int) $count['counted_stock'];
+        }
+
+        return DB::transaction(function () use ($userId, $opname, $byProduct) {
+            $opname->load('items.product', 'warehouse');
+
+            foreach ($opname->items as $item) {
+                if (! array_key_exists($item->product_id, $byProduct)) {
+                    continue;
+                }
+
+                $counted = $byProduct[$item->product_id];
+
+                if ($counted < 0) {
+                    throw ValidationException::withMessages(['counts' => 'Hasil hitung tidak boleh negatif.']);
+                }
+
+                $item->update(['counted_stock' => $counted]);
+
+                $difference = $counted - $item->recorded_stock;
+
+                if ($difference !== 0) {
+                    $this->adjustStock(
+                        $userId,
+                        $item->product,
+                        $opname->warehouse,
+                        $difference,
+                        StockMovement::TYPE_OPNAME,
+                        'opname',
+                        $opname->id,
+                        'Opname '.$opname->number.' (tercatat '.$item->recorded_stock.', hitung '.$counted.')',
+                    );
+                }
+            }
+
+            $opname->update([
+                'status' => StockOpname::STATUS_COMPLETED,
+                'completed_at' => now(),
+            ]);
+
+            return $opname->fresh('items');
+        });
+    }
+
+    /**
+     * Batalkan opname draf. Opname yang sudah selesai tidak bisa dibatalkan.
+     */
+    public function cancelOpname(StockOpname $opname): StockOpname
+    {
+        if (! $opname->isDraft()) {
+            throw ValidationException::withMessages(['opname' => 'Hanya opname draf yang bisa dibatalkan.']);
+        }
+
+        $opname->update([
+            'status' => StockOpname::STATUS_CANCELLED,
+            'cancelled_at' => now(),
+        ]);
+
+        return $opname;
+    }
+
+    /**
      * @return array<int, array{product_id: int, qty: int}>
      */
     private function resolveTransferItems(array $items): array
