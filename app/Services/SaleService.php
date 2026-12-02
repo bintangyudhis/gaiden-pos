@@ -5,11 +5,14 @@ namespace App\Services;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\StockMovement;
+use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SaleService
 {
+    public function __construct(private StockService $stock) {}
     /**
      * Hitung total keranjang: subtotal, diskon global, PPN 11%, grand total.
      *
@@ -183,7 +186,7 @@ class SaleService
             $paid = $this->validatePayments($payments, (float) $sale->grand_total);
 
             foreach ($sale->items as $item) {
-                $this->deductStock($sale->outlet_id, $item->product_id, $item->qty);
+                $this->deductStock($sale->outlet_id, $item->product_id, $item->qty, $sale);
             }
 
             $sale->update([
@@ -212,7 +215,7 @@ class SaleService
             $sale->load('items');
 
             foreach ($sale->items as $item) {
-                $this->restoreStock($sale->outlet_id, $item->product_id, $item->qty);
+                $this->restoreStock($sale->outlet_id, $item->product_id, $item->qty, $sale);
             }
 
             $sale->update([
@@ -322,7 +325,7 @@ class SaleService
                 'subtotal' => round(((float) $product->selling_price - (float) ($item['discount'] ?? 0)) * (int) $item['qty'], 2),
             ]);
 
-            $this->deductStock($sale->outlet_id, $product->id, (int) $item['qty']);
+            $this->deductStock($sale->outlet_id, $product->id, (int) $item['qty'], $sale);
         }
     }
 
@@ -337,7 +340,7 @@ class SaleService
         }
     }
 
-    private function deductStock(int $outletId, int $productId, int $qty): void
+    private function deductStock(int $outletId, int $productId, int $qty, ?Sale $sale = null): void
     {
         $product = Product::lockForUpdate()->findOrFail($productId);
 
@@ -345,28 +348,61 @@ class SaleService
             throw ValidationException::withMessages(['items' => 'Stok '.$product->name.' tidak cukup (tersisa '.$product->stock.').']);
         }
 
-        $product->decrement('stock', $qty);
-
         $warehouse = Outlet::find($outletId)?->warehouses()->orderBy('id')->first();
+        $pivotBefore = $warehouse ? $this->stock->warehouseStock($product, $warehouse) : null;
+
+        $product->decrement('stock', $qty);
 
         if ($warehouse && $warehouse->products()->where('product_id', $productId)->exists()) {
             $warehouse->products()->updateExistingPivot($productId, [
                 'stock' => DB::raw('GREATEST(stock - '.$qty.', 0)'),
             ]);
         }
+
+        if ($sale && $warehouse) {
+            $this->stock->recordMovement(
+                $sale->user_id,
+                $product,
+                $warehouse,
+                -$qty,
+                StockMovement::TYPE_SALE,
+                'sale',
+                $sale->id,
+                'Penjualan '.$sale->invoice_number,
+                $pivotBefore,
+                max(($pivotBefore ?? 0) - $qty, 0),
+            );
+        }
     }
 
-    private function restoreStock(int $outletId, int $productId, int $qty): void
+    private function restoreStock(int $outletId, int $productId, int $qty, ?Sale $sale = null): void
     {
         $product = Product::lockForUpdate()->findOrFail($productId);
-        $product->increment('stock', $qty);
 
         $warehouse = Outlet::find($outletId)?->warehouses()->orderBy('id')->first();
+        $pivotBefore = $warehouse ? $this->stock->warehouseStock($product, $warehouse) : null;
+
+        $product->increment('stock', $qty);
 
         if ($warehouse && $warehouse->products()->where('product_id', $productId)->exists()) {
             $warehouse->products()->updateExistingPivot($productId, [
                 'stock' => DB::raw('stock + '.$qty),
             ]);
+        }
+
+        if ($sale && $warehouse) {
+            $this->stock->recordMovement(
+                $sale->user_id,
+                $product,
+                $warehouse,
+                $qty,
+                StockMovement::TYPE_SALE_VOID,
+                'sale',
+                $sale->id,
+                'Batal penjualan '.$sale->invoice_number,
+                $pivotBefore,
+                ($pivotBefore ?? 0) + $qty,
+            );
         }
     }
 

@@ -113,14 +113,16 @@ class StockService
         ?string $referenceType = null,
         ?int $referenceId = null,
         ?string $notes = null,
+        ?int $stockBefore = null,
+        ?int $stockAfter = null,
     ): StockMovement {
-        $before = null;
-        $after = null;
-
-        if ($warehouse) {
-            $before = $this->warehouseStock($product, $warehouse);
-            $after = max($before + $qtyChange, 0);
+        if ($warehouse && $stockBefore === null) {
+            $stockBefore = $this->warehouseStock($product, $warehouse);
+            $stockAfter = max($stockBefore + $qtyChange, 0);
         }
+
+        $before = $warehouse ? $stockBefore : null;
+        $after = $warehouse ? $stockAfter : null;
 
         return StockMovement::create([
             'product_id' => $product->id,
