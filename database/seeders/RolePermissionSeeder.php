@@ -22,6 +22,9 @@ class RolePermissionSeeder extends Seeder
             'kasir-akses',
             'penjualan-lihat',
             'penjualan-batalkan',
+            'stok-lihat',
+            'transfer-kelola',
+            'opname-kelola',
             'laporan-lihat',
             'pengguna-kelola',
         ];
@@ -46,6 +49,9 @@ class RolePermissionSeeder extends Seeder
             'kasir-akses',
             'penjualan-lihat',
             'penjualan-batalkan',
+            'stok-lihat',
+            'transfer-kelola',
+            'opname-kelola',
             'laporan-lihat',
         ]);
 
@@ -54,6 +60,7 @@ class RolePermissionSeeder extends Seeder
             'dashboard-access',
             'kasir-akses',
             'penjualan-lihat',
+            'stok-lihat',
             'pelanggan-kelola',
         ]);
     }
