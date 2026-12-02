@@ -208,6 +208,81 @@ class StockService
     }
 
     /**
+     * Terima transfer: stok masuk ke gudang tujuan dalam satu transaksi.
+     */
+    public function receiveTransfer(int $userId, StockTransfer $transfer): StockTransfer
+    {
+        if (! $transfer->isSent()) {
+            throw ValidationException::withMessages(['transfer' => 'Hanya transfer yang sudah dikirim yang bisa diterima.']);
+        }
+
+        return DB::transaction(function () use ($userId, $transfer) {
+            $transfer->load('items.product', 'toWarehouse');
+
+            foreach ($transfer->items as $item) {
+                $this->adjustStock(
+                    $userId,
+                    $item->product,
+                    $transfer->toWarehouse,
+                    $item->qty,
+                    StockMovement::TYPE_TRANSFER_IN,
+                    'transfer',
+                    $transfer->id,
+                    'Transfer '.$transfer->number.' dari '.$transfer->fromWarehouse->name,
+                );
+            }
+
+            $transfer->update([
+                'status' => StockTransfer::STATUS_RECEIVED,
+                'received_at' => now(),
+            ]);
+
+            return $transfer->fresh('items');
+        });
+    }
+
+    /**
+     * Batalkan transfer. Draf dibatalkan begitu saja; transfer yang sudah
+     * dikirim mengembalikan dulu stok ke gudang asal.
+     */
+    public function cancelTransfer(int $userId, StockTransfer $transfer): StockTransfer
+    {
+        if ($transfer->isReceived()) {
+            throw ValidationException::withMessages(['transfer' => 'Transfer yang sudah diterima tidak bisa dibatalkan.']);
+        }
+
+        if ($transfer->status === StockTransfer::STATUS_CANCELLED) {
+            throw ValidationException::withMessages(['transfer' => 'Transfer sudah dibatalkan.']);
+        }
+
+        return DB::transaction(function () use ($userId, $transfer) {
+            if ($transfer->isSent()) {
+                $transfer->load('items.product', 'fromWarehouse');
+
+                foreach ($transfer->items as $item) {
+                    $this->adjustStock(
+                        $userId,
+                        $item->product,
+                        $transfer->fromWarehouse,
+                        $item->qty,
+                        StockMovement::TYPE_TRANSFER_IN,
+                        'transfer',
+                        $transfer->id,
+                        'Batal transfer '.$transfer->number.', stok kembali ke '.$transfer->fromWarehouse->name,
+                    );
+                }
+            }
+
+            $transfer->update([
+                'status' => StockTransfer::STATUS_CANCELLED,
+                'cancelled_at' => now(),
+            ]);
+
+            return $transfer->fresh('items');
+        });
+    }
+
+    /**
      * @return array<int, array{product_id: int, qty: int}>
      */
     private function resolveTransferItems(array $items): array
