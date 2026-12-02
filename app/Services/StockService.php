@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Models\StockOpname;
+use App\Models\StockTransfer;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -132,5 +134,131 @@ class StockService
             'reference_id' => $referenceId,
             'notes' => $notes,
         ]);
+    }
+
+    /**
+     * Buat transfer draf antar gudang. Stok belum bergerak sampai dikirim.
+     *
+     * @param  array{from_warehouse_id: int, to_warehouse_id: int, items: array<int, array{product_id: int, qty: int}>, notes?: string|null}  $data
+     */
+    public function createTransfer(int $userId, array $data): StockTransfer
+    {
+        if ((int) $data['from_warehouse_id'] === (int) $data['to_warehouse_id']) {
+            throw ValidationException::withMessages(['to_warehouse_id' => 'Gudang tujuan harus berbeda dari gudang asal.']);
+        }
+
+        $from = Warehouse::findOrFail($data['from_warehouse_id']);
+        $to = Warehouse::findOrFail($data['to_warehouse_id']);
+        $items = $this->resolveTransferItems($data['items'] ?? []);
+
+        return DB::transaction(function () use ($userId, $from, $to, $items, $data) {
+            $transfer = StockTransfer::create([
+                'number' => $this->generateNumber('TRF', StockTransfer::class),
+                'from_warehouse_id' => $from->id,
+                'to_warehouse_id' => $to->id,
+                'created_by' => $userId,
+                'status' => StockTransfer::STATUS_DRAFT,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            foreach ($items as $item) {
+                $transfer->items()->create([
+                    'product_id' => $item['product_id'],
+                    'qty' => $item['qty'],
+                ]);
+            }
+
+            return $transfer->fresh('items');
+        });
+    }
+
+    /**
+     * Kirim transfer: stok keluar dari gudang asal dalam satu transaksi.
+     * Barang baru masuk gudang tujuan setelah transfer diterima.
+     */
+    public function sendTransfer(int $userId, StockTransfer $transfer): StockTransfer
+    {
+        if (! $transfer->isDraft()) {
+            throw ValidationException::withMessages(['transfer' => 'Hanya transfer draf yang bisa dikirim.']);
+        }
+
+        return DB::transaction(function () use ($userId, $transfer) {
+            $transfer->load('items.product', 'fromWarehouse');
+
+            foreach ($transfer->items as $item) {
+                $this->adjustStock(
+                    $userId,
+                    $item->product,
+                    $transfer->fromWarehouse,
+                    -$item->qty,
+                    StockMovement::TYPE_TRANSFER_OUT,
+                    'transfer',
+                    $transfer->id,
+                    'Transfer '.$transfer->number.' ke '.$transfer->toWarehouse->name,
+                );
+            }
+
+            $transfer->update([
+                'status' => StockTransfer::STATUS_SENT,
+                'sent_at' => now(),
+            ]);
+
+            return $transfer->fresh('items');
+        });
+    }
+
+    /**
+     * @return array<int, array{product_id: int, qty: int}>
+     */
+    private function resolveTransferItems(array $items): array
+    {
+        if (count($items) === 0) {
+            throw ValidationException::withMessages(['items' => 'Minimal satu barang.']);
+        }
+
+        $resolved = [];
+        $seen = [];
+
+        foreach ($items as $item) {
+            $productId = (int) ($item['product_id'] ?? 0);
+            $qty = (int) ($item['qty'] ?? 0);
+
+            if (isset($seen[$productId])) {
+                throw ValidationException::withMessages(['items' => 'Satu produk hanya boleh sekali per transfer.']);
+            }
+
+            $seen[$productId] = true;
+
+            $product = Product::active()->find($productId);
+
+            if (! $product) {
+                throw ValidationException::withMessages(['items' => 'Produk tidak ditemukan atau tidak aktif.']);
+            }
+
+            if ($qty < 1) {
+                throw ValidationException::withMessages(['items' => 'Jumlah tiap barang minimal 1.']);
+            }
+
+            $resolved[] = ['product_id' => $product->id, 'qty' => $qty];
+        }
+
+        return $resolved;
+    }
+
+    private function generateNumber(string $prefix, string $modelClass): string
+    {
+        $date = now()->format('Ymd');
+        $base = $prefix.'-'.$date.'-';
+
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $sequence = $modelClass::where('number', 'like', $base.'%')->count() + 1;
+            $number = $base.str_pad((string) $sequence, 4, '0', STR_PAD_LEFT);
+
+            if (! $modelClass::where('number', $number)->exists()) {
+                return $number;
+            }
+        }
+
+        throw ValidationException::withMessages(['number' => 'Gagal membuat nomor dokumen, coba lagi.']);
     }
 }
