@@ -118,7 +118,7 @@ online (lihat issue #10).
 1. Scaffold + autentikasi + dasbor (Hari 1, selesai)
 2. Master data produk/kategori/satuan, pelanggan, pemasok
 3. Kasir: keranjang, tahan/lanjutkan, pembayaran, struk (Hari 2, selesai)
-4. Stok multi-gudang, transfer, opname
+4. Stok multi-gudang, transfer, opname (Hari 3, selesai)
 5. Pembelian, penerimaan barang, hutang pemasok
 6. Promo, diskon, PPN 11%, loyalty member
 7. Laporan penjualan dan laba + ekspor Excel
@@ -150,3 +150,16 @@ termasuk split payment dan kembalian), tahan dan lanjutkan transaksi, struk
 batalkan transaksi mengembalikan stok. Stok berkurang dalam satu transaksi
 database dengan kunci baris supaya tidak terjual melebihi stok. API v1
 penjualan (lihat, buat) ditambah. Total 63 tes, 199 assertions, semua lolos.
+
+Hari 3 (2 Des 2026): modul stok multi-gudang selesai (issue #5). Stok dicatat
+per gudang (tabel pivot `product_warehouse`) dan setiap perubahan tercatat di
+`stock_movements` beserta stok sebelum dan sesudahnya. Transfer stok antar
+gudang: buat draf, kirim (stok keluar dari gudang asal), terima (stok masuk
+gudang tujuan), atau batalkan (stok kembali bila sudah dikirim). Opname: buat
+per gudang dengan stok tercatat disalin otomatis, isi hasil hitung fisik,
+lalu selesaikan untuk menyesuaikan stok ke hasil hitung dan mencatat
+selisihnya. Penjualan dan pembatalan penjualan ikut tercatat di riwayat
+mutasi. Perbaikan ikutannya: `GREATEST` MySQL di SaleService diganti hitung
+PHP supaya jalan di SQLite (basis data pengembangan dan tes memakai SQLite).
+Batasan yang diketahui: transfer selalu diterima penuh, belum ada terima
+sebagian. Total 87 tes, 290 assertions, semua lolos.
