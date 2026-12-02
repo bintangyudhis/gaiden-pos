@@ -8,6 +8,9 @@ use App\Http\Controllers\OutletController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SaleController;
+use App\Http\Controllers\StockController;
+use App\Http\Controllers\StockOpnameController;
+use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\WarehouseController;
@@ -76,6 +79,32 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/penjualan/{penjualan}/batal', [SaleController::class, 'void'])
         ->middleware('permission:penjualan-batalkan')
         ->name('penjualan.void');
+
+    Route::get('/stok', [StockController::class, 'index'])
+        ->middleware('permission:stok-lihat')
+        ->name('stok.index');
+
+    Route::middleware('permission:transfer-kelola')->group(function () {
+        Route::get('/transfer/buat', [StockTransferController::class, 'create'])->name('transfer.create');
+        Route::post('/transfer', [StockTransferController::class, 'store'])->name('transfer.store');
+        Route::post('/transfer/{transfer}/kirim', [StockTransferController::class, 'send'])->name('transfer.send');
+        Route::post('/transfer/{transfer}/terima', [StockTransferController::class, 'receive'])->name('transfer.receive');
+        Route::post('/transfer/{transfer}/batal', [StockTransferController::class, 'cancel'])->name('transfer.cancel');
+    });
+
+    Route::middleware('permission:opname-kelola')->group(function () {
+        Route::get('/opname/buat', [StockOpnameController::class, 'create'])->name('opname.create');
+        Route::post('/opname', [StockOpnameController::class, 'store'])->name('opname.store');
+        Route::post('/opname/{opname}/selesaikan', [StockOpnameController::class, 'complete'])->name('opname.complete');
+        Route::post('/opname/{opname}/batal', [StockOpnameController::class, 'cancel'])->name('opname.cancel');
+    });
+
+    Route::middleware('permission:stok-lihat')->group(function () {
+        Route::get('/transfer', [StockTransferController::class, 'index'])->name('transfer.index');
+        Route::get('/transfer/{transfer}', [StockTransferController::class, 'show'])->name('transfer.show');
+        Route::get('/opname', [StockOpnameController::class, 'index'])->name('opname.index');
+        Route::get('/opname/{opname}', [StockOpnameController::class, 'show'])->name('opname.show');
+    });
 });
 
 Route::middleware('auth')->group(function () {
