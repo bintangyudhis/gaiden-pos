@@ -11,7 +11,7 @@ class PurchasePaymentController extends Controller
 {
     public function __construct(private PurchaseService $purchases) {}
 
-    public function store(Request $request, Purchase $purchase): RedirectResponse
+    public function store(Request $request, Purchase $pembelian): RedirectResponse
     {
         $data = $request->validate([
             'payment_date' => ['required', 'date'],
@@ -21,9 +21,9 @@ class PurchasePaymentController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $this->purchases->recordPayment($request->user()->id, $purchase, $data);
+        $this->purchases->recordPayment($request->user()->id, $pembelian, $data);
 
-        return redirect()->route('pembelian.show', $purchase)
-            ->with('success', 'Pembayaran hutang Rp'.number_format((float) $data['amount'], 0, ',', '.').' dicatat untuk '.$purchase->number.'.');
+        return redirect()->route('pembelian.show', $pembelian)
+            ->with('success', 'Pembayaran hutang Rp'.number_format((float) $data['amount'], 0, ',', '.').' dicatat untuk '.$pembelian->number.'.');
     }
 }

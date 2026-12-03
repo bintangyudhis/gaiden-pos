@@ -13,14 +13,14 @@ class PurchaseReceiptController extends Controller
 {
     public function __construct(private PurchaseService $purchases) {}
 
-    public function create(Purchase $purchase): Response
+    public function create(Purchase $pembelian): Response
     {
-        $purchase->load(['supplier:id,name', 'warehouse:id,name', 'items.product:id,name,sku']);
+        $pembelian->load(['supplier:id,name', 'warehouse:id,name', 'items.product:id,name,sku']);
 
-        return Inertia::render('Penerimaan/Create', ['purchase' => $purchase]);
+        return Inertia::render('Penerimaan/Create', ['purchase' => $pembelian]);
     }
 
-    public function store(Request $request, Purchase $purchase): RedirectResponse
+    public function store(Request $request, Purchase $pembelian): RedirectResponse
     {
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1'],
@@ -31,12 +31,12 @@ class PurchaseReceiptController extends Controller
 
         $receipt = $this->purchases->receivePurchase(
             $request->user()->id,
-            $purchase,
+            $pembelian,
             $data['items'],
             $data['notes'] ?? null,
         );
 
-        return redirect()->route('pembelian.show', $purchase)
-            ->with('success', 'Penerimaan '.$receipt->number.' dicatat, stok masuk '.$purchase->warehouse->name.'.');
+        return redirect()->route('pembelian.show', $pembelian)
+            ->with('success', 'Penerimaan '.$receipt->number.' dicatat, stok masuk '.$pembelian->warehouse->name.'.');
     }
 }

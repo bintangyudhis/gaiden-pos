@@ -64,15 +64,15 @@ class PurchaseController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $purchase = $this->purchases->createPurchase($request->user()->id, $data);
+        $pembelian = $this->purchases->createPurchase($request->user()->id, $data);
 
-        return redirect()->route('pembelian.show', $purchase)
-            ->with('success', 'PO '.$purchase->number.' dibuat sebagai draf.');
+        return redirect()->route('pembelian.show', $pembelian)
+            ->with('success', 'PO '.$pembelian->number.' dibuat sebagai draf.');
     }
 
-    public function show(Purchase $purchase): Response
+    public function show(Purchase $pembelian): Response
     {
-        $purchase->load([
+        $pembelian->load([
             'supplier:id,name,phone',
             'warehouse:id,name',
             'creator:id,name',
@@ -83,25 +83,25 @@ class PurchaseController extends Controller
         ]);
 
         return Inertia::render('Pembelian/Show', [
-            'purchase' => $purchase,
+            'purchase' => $pembelian,
             'statuses' => Purchase::LABELS,
             'paymentMethods' => Purchase::PAYMENT_METHOD_LABELS,
         ]);
     }
 
-    public function order(Request $request, Purchase $purchase): RedirectResponse
+    public function order(Request $request, Purchase $pembelian): RedirectResponse
     {
-        $this->purchases->orderPurchase($request->user()->id, $purchase);
+        $this->purchases->orderPurchase($request->user()->id, $pembelian);
 
-        return redirect()->route('pembelian.show', $purchase)
-            ->with('success', 'PO '.$purchase->number.' dipesan ke pemasok.');
+        return redirect()->route('pembelian.show', $pembelian)
+            ->with('success', 'PO '.$pembelian->number.' dipesan ke pemasok.');
     }
 
-    public function cancel(Request $request, Purchase $purchase): RedirectResponse
+    public function cancel(Request $request, Purchase $pembelian): RedirectResponse
     {
-        $this->purchases->cancelPurchase($purchase);
+        $this->purchases->cancelPurchase($pembelian);
 
-        return redirect()->route('pembelian.show', $purchase)
-            ->with('success', 'PO '.$purchase->number.' dibatalkan.');
+        return redirect()->route('pembelian.show', $pembelian)
+            ->with('success', 'PO '.$pembelian->number.' dibatalkan.');
     }
 }
