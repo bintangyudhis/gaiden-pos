@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\CategoryController as CategoryApiController;
 use App\Http\Controllers\Api\V1\ProductController as ProductApiController;
+use App\Http\Controllers\Api\V1\PurchaseController as PurchaseApiController;
 use App\Http\Controllers\Api\V1\SaleController as SaleApiController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -17,4 +18,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'throttle:60,1'])->group(functi
     Route::get('/sales', [SaleApiController::class, 'index'])->name('api.v1.sales.index');
     Route::get('/sales/{sale}', [SaleApiController::class, 'show'])->name('api.v1.sales.show');
     Route::post('/sales', [SaleApiController::class, 'store'])->name('api.v1.sales.store');
+    Route::get('/purchases', [PurchaseApiController::class, 'index'])->name('api.v1.purchases.index');
+    Route::get('/purchases/{purchase}', [PurchaseApiController::class, 'show'])->name('api.v1.purchases.show');
+    Route::post('/purchases', [PurchaseApiController::class, 'store'])->name('api.v1.purchases.store');
 });
