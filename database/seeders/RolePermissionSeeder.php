@@ -25,6 +25,9 @@ class RolePermissionSeeder extends Seeder
             'stok-lihat',
             'transfer-kelola',
             'opname-kelola',
+            'pembelian-lihat',
+            'pembelian-kelola',
+            'hutang-kelola',
             'laporan-lihat',
             'pengguna-kelola',
         ];
@@ -52,6 +55,9 @@ class RolePermissionSeeder extends Seeder
             'stok-lihat',
             'transfer-kelola',
             'opname-kelola',
+            'pembelian-lihat',
+            'pembelian-kelola',
+            'hutang-kelola',
             'laporan-lihat',
         ]);
 
