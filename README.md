@@ -119,7 +119,7 @@ online (lihat issue #10).
 2. Master data produk/kategori/satuan, pelanggan, pemasok
 3. Kasir: keranjang, tahan/lanjutkan, pembayaran, struk (Hari 2, selesai)
 4. Stok multi-gudang, transfer, opname (Hari 3, selesai)
-5. Pembelian, penerimaan barang, hutang pemasok
+5. Pembelian, penerimaan barang, hutang pemasok (Hari 4, selesai)
 6. Promo, diskon, PPN 11%, loyalty member
 7. Laporan penjualan dan laba + ekspor Excel
 8. Multi-outlet, shift kasir, peran dan log aktivitas
@@ -163,3 +163,22 @@ mutasi. Perbaikan ikutannya: `GREATEST` MySQL di SaleService diganti hitung
 PHP supaya jalan di SQLite (basis data pengembangan dan tes memakai SQLite).
 Batasan yang diketahui: transfer selalu diterima penuh, belum ada terima
 sebagian. Total 87 tes, 290 assertions, semua lolos.
+
+Hari 4 (3 Des 2026): modul pembelian selesai (issue #6). PO pembelian: buat
+draf (pemasok, gudang tujuan, tanggal PO, jatuh tempo bayar, diskon global,
+pajak 0% atau PPN 11%), pesan ke pemasok, atau batalkan (PO yang sudah
+menerima barang tidak bisa dibatalkan). Penerimaan barang: tiap baris PO bisa
+diterima sebagian dan berulang sampai terpenuhi; barang yang diterima
+langsung masuk stok gudang PO dan tercatat sebagai mutasi pembelian beserta
+dokumen penerimaannya (nomor TRM). Hutang pemasok: tiap PO mencatat total
+hutang sebesar total PO; pembayaran dicatat per cicilan (tunai, transfer,
+QRIS, debit, kartu) dan tidak boleh melebihi sisa hutang; halaman Hutang
+menampilkan total hutang, jumlah PO belum lunas, dan nilai yang sudah jatuh
+tempo. API v1 pembelian (lihat, buat PO draf) ditambah. Izin baru:
+pembelian-lihat, pembelian-kelola, hutang-kelola (kasir tidak punya akses).
+Perbaikan ikutannya: route binding pembelian sempat memakai nama variabel
+yang tidak cocok dengan nama parameter route (`$purchase` vs `{pembelian}`)
+sehingga aksi pesan/terima/bayar tidak berjalan; diperbaiki dengan memakai
+`$pembelian` di controller. Batasan yang diketahui: terima barang selalu ke
+gudang yang tertulis di PO, belum bisa ubah gudang saat terima; retur ke
+pemasok belum ada. Total 114 tes, 380 assertions, semua lolos.
