@@ -10,6 +10,7 @@ use App\Models\Warehouse;
 use App\Services\PurchaseService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class HutangTest extends TestCase
@@ -81,7 +82,11 @@ class HutangTest extends TestCase
         $response = $this->actingAs($this->owner)->get('/hutang');
 
         $response->assertOk();
-        $response->assertSee('80.000');
+        $response->assertInertia(fn (Assert $page) => $page
+            ->where('summary.po_count', 1)
+            ->where('summary.total_remaining', 80000)
+            ->where('summary.overdue_remaining', 0)
+        );
     }
 
     public function test_kasir_tidak_bisa_buka_hutang(): void
