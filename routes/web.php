@@ -7,11 +7,15 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OutletController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchasePaymentController;
+use App\Http\Controllers\PurchaseReceiptController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierDebtController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Foundation\Application;
@@ -104,6 +108,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/transfer/{transfer}', [StockTransferController::class, 'show'])->name('transfer.show');
         Route::get('/opname', [StockOpnameController::class, 'index'])->name('opname.index');
         Route::get('/opname/{opname}', [StockOpnameController::class, 'show'])->name('opname.show');
+    });
+
+    Route::middleware('permission:pembelian-lihat')->group(function () {
+        Route::get('/pembelian', [PurchaseController::class, 'index'])->name('pembelian.index');
+        Route::get('/pembelian/{pembelian}', [PurchaseController::class, 'show'])->name('pembelian.show')->whereNumber('pembelian');
+    });
+
+    Route::middleware('permission:pembelian-kelola')->group(function () {
+        Route::get('/pembelian/buat', [PurchaseController::class, 'create'])->name('pembelian.create');
+        Route::post('/pembelian', [PurchaseController::class, 'store'])->name('pembelian.store');
+        Route::post('/pembelian/{pembelian}/pesan', [PurchaseController::class, 'order'])->name('pembelian.order');
+        Route::post('/pembelian/{pembelian}/batal', [PurchaseController::class, 'cancel'])->name('pembelian.cancel');
+        Route::get('/pembelian/{pembelian}/terima', [PurchaseReceiptController::class, 'create'])->name('penerimaan.create');
+        Route::post('/pembelian/{pembelian}/terima', [PurchaseReceiptController::class, 'store'])->name('penerimaan.store');
+    });
+
+    Route::middleware('permission:hutang-kelola')->group(function () {
+        Route::get('/hutang', [SupplierDebtController::class, 'index'])->name('hutang.index');
+        Route::post('/pembelian/{pembelian}/bayar', [PurchasePaymentController::class, 'store'])->name('pembelian.bayar');
     });
 });
 
