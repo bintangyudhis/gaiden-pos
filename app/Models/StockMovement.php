@@ -22,6 +22,8 @@ class StockMovement extends Model
 
     public const TYPE_ADJUSTMENT = 'penyesuaian';
 
+    public const TYPE_PURCHASE = 'pembelian';
+
     public const TYPES = [
         self::TYPE_SALE,
         self::TYPE_SALE_VOID,
@@ -29,6 +31,7 @@ class StockMovement extends Model
         self::TYPE_TRANSFER_IN,
         self::TYPE_OPNAME,
         self::TYPE_ADJUSTMENT,
+        self::TYPE_PURCHASE,
     ];
 
     public const LABELS = [
@@ -38,6 +41,7 @@ class StockMovement extends Model
         self::TYPE_TRANSFER_IN => 'Transfer masuk',
         self::TYPE_OPNAME => 'Opname',
         self::TYPE_ADJUSTMENT => 'Penyesuaian',
+        self::TYPE_PURCHASE => 'Pembelian',
     ];
 
     protected $fillable = [
