@@ -4,6 +4,7 @@ import Pagination from '@/Components/Pagination';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { formatRupiah } from '@/utils/format';
 import { Head, router, usePage } from '@inertiajs/react';
+import axios from 'axios';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 const inputClass =
@@ -25,13 +26,13 @@ const PAYMENT_METHODS = [
 
 const QUICK_CASH = [10000, 20000, 50000, 100000];
 
-function calcTotals(cart, globalDiscountPercent, taxMode, taxEnabled) {
+function calcTotals(cart, globalDiscountPercent, taxMode, taxEnabled, promoDiscount = 0, pointsValue = 0) {
     const subtotal = cart.reduce(
         (sum, item) => sum + (item.price - (item.discount || 0)) * item.qty,
         0,
     );
     const discountTotal = Math.round((subtotal * globalDiscountPercent) / 100);
-    const taxable = subtotal - discountTotal;
+    const taxable = Math.max(0, subtotal - discountTotal - promoDiscount - pointsValue);
     const taxTotal = !taxEnabled
         ? 0
         : taxMode === 'inclusive'
@@ -39,7 +40,7 @@ function calcTotals(cart, globalDiscountPercent, taxMode, taxEnabled) {
           : Math.round((taxable * 11) / 100);
     const grandTotal = taxMode === 'inclusive' || !taxEnabled ? taxable : taxable + taxTotal;
 
-    return { subtotal, discountTotal, taxTotal, grandTotal };
+    return { subtotal, discountTotal, promoDiscount, pointsValue, taxTotal, grandTotal };
 }
 
 export default function KasirIndex({ products, outlets, customers, heldSales, heldSale, filters }) {
@@ -69,6 +70,11 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
     );
     const [notes, setNotes] = useState(heldSale?.notes || '');
     const [heldLabel, setHeldLabel] = useState('');
+    const [promoCode, setPromoCode] = useState('');
+    const [promo, setPromo] = useState(null);
+    const [promoError, setPromoError] = useState('');
+    const [checkingPromo, setCheckingPromo] = useState(false);
+    const [pointsToRedeem, setPointsToRedeem] = useState('');
     const [showPayment, setShowPayment] = useState(false);
     const [showHeld, setShowHeld] = useState(false);
     const [payments, setPayments] = useState([{ method: 'tunai', amount: '', reference: '' }]);
@@ -76,10 +82,71 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
     const { errors } = usePage().props;
     const searchTimer = useRef(null);
 
-    const totals = useMemo(
+    const selectedCustomer = useMemo(
+        () => customers.find((c) => String(c.id) === String(customerId)) || null,
+        [customers, customerId],
+    );
+
+    const baseTotals = useMemo(
         () => calcTotals(cart, Number(globalDiscount) || 0, taxMode, taxEnabled),
         [cart, globalDiscount, taxMode, taxEnabled],
     );
+
+    const promoDiscount = promo?.discount || 0;
+    const taxableAfterPromo = Math.max(
+        0,
+        baseTotals.subtotal - baseTotals.discountTotal - promoDiscount,
+    );
+    const maxPoints = selectedCustomer?.is_member
+        ? Math.min(selectedCustomer.points, Math.floor(taxableAfterPromo / 100))
+        : 0;
+    const pointsRedeemed = Math.max(
+        0,
+        Math.min(Number(pointsToRedeem) || 0, maxPoints),
+    );
+    const pointsValue = pointsRedeemed * 100;
+
+    const totals = useMemo(
+        () =>
+            calcTotals(
+                cart,
+                Number(globalDiscount) || 0,
+                taxMode,
+                taxEnabled,
+                promoDiscount,
+                pointsValue,
+            ),
+        [cart, globalDiscount, taxMode, taxEnabled, promoDiscount, pointsValue],
+    );
+
+    const checkPromo = () => {
+        if (!promoCode.trim() || cart.length === 0) return;
+
+        setCheckingPromo(true);
+        setPromoError('');
+
+        axios
+            .post(route('kasir.cek-promo'), {
+                code: promoCode.trim().toUpperCase(),
+                subtotal: taxableAfterPromo + promoDiscount,
+                customer_id: customerId || null,
+            })
+            .then((res) => setPromo(res.data.data))
+            .catch((err) =>
+                setPromoError(
+                    err.response?.data?.message || 'Kode promo tidak bisa dipakai.',
+                ),
+            )
+            .finally(() => setCheckingPromo(false));
+    };
+
+    const changeCustomer = (value) => {
+        setCustomerId(value);
+        setPromo(null);
+        setPromoCode('');
+        setPromoError('');
+        setPointsToRedeem('');
+    };
 
     const paidTotal = useMemo(
         () => payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
@@ -109,6 +176,10 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
             onSuccess: () => {
                 setCart([]);
                 setShowPayment(false);
+                setPromo(null);
+                setPromoCode('');
+                setPromoError('');
+                setPointsToRedeem('');
             },
         };
 
@@ -205,6 +276,8 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
             discount: item.discount || 0,
         })),
         global_discount_percent: Number(globalDiscount) || 0,
+        promo_code: promo?.code || null,
+        points_redeemed: pointsRedeemed,
         tax_mode: taxMode,
         tax_enabled: taxEnabled,
         notes: notes || null,
@@ -339,7 +412,7 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
                             <select
                                 id="pelanggan"
                                 value={customerId}
-                                onChange={(e) => setCustomerId(e.target.value)}
+                                onChange={(e) => changeCustomer(e.target.value)}
                                 className={inputClass}
                             >
                                 <option value="">Pelanggan umum</option>
@@ -349,7 +422,77 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
                                     </option>
                                 ))}
                             </select>
+                            {selectedCustomer && (
+                                <p className="mt-1 text-sm text-slate-600">
+                                    {selectedCustomer.is_member
+                                        ? `Member, poin: ${selectedCustomer.points} (senilai ${formatRupiah(selectedCustomer.points * 100)})`
+                                        : 'Bukan member, tidak mendapat poin.'}
+                                </p>
+                            )}
                         </div>
+
+                        <div className="mt-4">
+                            <label className="text-sm font-medium text-slate-700" htmlFor="kode-promo">
+                                Kode promo (opsional)
+                            </label>
+                            <div className="mt-1 flex gap-2">
+                                <input
+                                    id="kode-promo"
+                                    type="text"
+                                    value={promoCode}
+                                    onChange={(e) => {
+                                        setPromoCode(e.target.value.toUpperCase());
+                                        setPromo(null);
+                                        setPromoError('');
+                                    }}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            checkPromo();
+                                        }
+                                    }}
+                                    placeholder="Contoh: HEMAT10"
+                                    className="min-h-[44px] flex-1 rounded-md border-slate-300 shadow-sm focus:border-[#DC2626] focus:ring-[#DC2626] text-[#0F172A]"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={checkPromo}
+                                    disabled={!promoCode.trim() || cart.length === 0 || checkingPromo}
+                                    className={btnSecondary}
+                                >
+                                    {checkingPromo ? 'Mengecek...' : 'Cek Promo'}
+                                </button>
+                            </div>
+                            {promo && (
+                                <p className="mt-1 text-sm font-medium text-[#15803D]">
+                                    {promo.name}: potongan {formatRupiah(promo.discount)}
+                                </p>
+                            )}
+                            {promoError && <InputError message={promoError} className="mt-1" />}
+                        </div>
+
+                        {selectedCustomer?.is_member && selectedCustomer.points > 0 && (
+                            <div className="mt-4">
+                                <label className="text-sm font-medium text-slate-700" htmlFor="tukar-poin">
+                                    Tukar poin (maks {maxPoints} poin = {formatRupiah(maxPoints * 100)})
+                                </label>
+                                <input
+                                    id="tukar-poin"
+                                    type="number"
+                                    min="0"
+                                    max={maxPoints}
+                                    value={pointsToRedeem}
+                                    onChange={(e) => setPointsToRedeem(e.target.value)}
+                                    placeholder="Jumlah poin"
+                                    className={inputClass}
+                                />
+                                {pointsValue > 0 && (
+                                    <p className="mt-1 text-sm font-medium text-[#15803D]">
+                                        Potongan {formatRupiah(pointsValue)} dari {pointsRedeemed} poin
+                                    </p>
+                                )}
+                            </div>
+                        )}
 
                         {cart.length === 0 ? (
                             <p className="mt-6 text-sm text-slate-500">
@@ -452,6 +595,26 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
                                     </dd>
                                 </div>
                             )}
+                            {totals.promoDiscount > 0 && (
+                                <div className="flex justify-between">
+                                    <dt className="text-slate-600">
+                                        Promo {promo?.code}
+                                    </dt>
+                                    <dd className="font-medium text-[#DC2626]">
+                                        -{formatRupiah(totals.promoDiscount)}
+                                    </dd>
+                                </div>
+                            )}
+                            {totals.pointsValue > 0 && (
+                                <div className="flex justify-between">
+                                    <dt className="text-slate-600">
+                                        Tukar poin ({pointsRedeemed} poin)
+                                    </dt>
+                                    <dd className="font-medium text-[#DC2626]">
+                                        -{formatRupiah(totals.pointsValue)}
+                                    </dd>
+                                </div>
+                            )}
                             <div className="flex items-center justify-between gap-2">
                                 <dt className="flex items-center gap-2 text-slate-600">
                                     <input
@@ -506,6 +669,8 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
 
                         {errors.items && <InputError message={errors.items} className="mt-3" />}
                         {errors.payments && <InputError message={errors.payments} className="mt-3" />}
+                        {errors.promo_code && <InputError message={errors.promo_code} className="mt-3" />}
+                        {errors.points_redeemed && <InputError message={errors.points_redeemed} className="mt-3" />}
 
                         <div className="mt-5 flex gap-2">
                             <button
