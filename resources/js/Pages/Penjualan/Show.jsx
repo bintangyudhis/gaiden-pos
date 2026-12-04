@@ -214,13 +214,46 @@ export default function PenjualanShow({ sale }) {
                             <dt className="text-slate-600">Subtotal</dt>
                             <dd className="font-medium">{formatRupiah(sale.subtotal)}</dd>
                         </div>
-                        {Number(sale.discount_total) > 0 && (
+                        {Number(sale.discount_total) > 0 && Number(sale.global_discount_percent) > 0 && (
                             <div className="flex justify-between">
                                 <dt className="text-slate-600">
                                     Diskon ({Number(sale.global_discount_percent)}%)
                                 </dt>
                                 <dd className="font-medium text-[#DC2626]">
-                                    -{formatRupiah(sale.discount_total)}
+                                    -
+                                    {formatRupiah(
+                                        Number(sale.subtotal) *
+                                            Number(sale.global_discount_percent) /
+                                            100,
+                                    )}
+                                </dd>
+                            </div>
+                        )}
+                        {Number(sale.promo_discount) > 0 && (
+                            <div className="flex justify-between">
+                                <dt className="text-slate-600">
+                                    Promo {sale.promo_code}
+                                </dt>
+                                <dd className="font-medium text-[#DC2626]">
+                                    -{formatRupiah(sale.promo_discount)}
+                                </dd>
+                            </div>
+                        )}
+                        {Number(sale.points_redeemed) > 0 && (
+                            <div className="flex justify-between">
+                                <dt className="text-slate-600">
+                                    Tukar poin ({sale.points_redeemed} poin)
+                                </dt>
+                                <dd className="font-medium text-[#DC2626]">
+                                    -{formatRupiah(Number(sale.points_redeemed) * 100)}
+                                </dd>
+                            </div>
+                        )}
+                        {Number(sale.points_earned) > 0 && (
+                            <div className="flex justify-between">
+                                <dt className="text-slate-600">Poin diperoleh</dt>
+                                <dd className="font-medium text-[#15803D]">
+                                    +{sale.points_earned} poin
                                 </dd>
                             </div>
                         )}

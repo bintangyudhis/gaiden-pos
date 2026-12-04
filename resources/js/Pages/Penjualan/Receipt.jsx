@@ -76,10 +76,29 @@ export default function Receipt({ sale }) {
                     <span>Subtotal</span>
                     <span>{formatRupiah(sale.subtotal)}</span>
                 </p>
-                {Number(sale.discount_total) > 0 && (
+                {Number(sale.discount_total) > 0 && Number(sale.global_discount_percent) > 0 && (
                     <p className="flex justify-between">
                         <span>Diskon ({Number(sale.global_discount_percent)}%)</span>
-                        <span>-{formatRupiah(sale.discount_total)}</span>
+                        <span>
+                            -
+                            {formatRupiah(
+                                Number(sale.subtotal) *
+                                    Number(sale.global_discount_percent) /
+                                    100,
+                            )}
+                        </span>
+                    </p>
+                )}
+                {Number(sale.promo_discount) > 0 && (
+                    <p className="flex justify-between">
+                        <span>Promo {sale.promo_code}</span>
+                        <span>-{formatRupiah(sale.promo_discount)}</span>
+                    </p>
+                )}
+                {Number(sale.points_redeemed) > 0 && (
+                    <p className="flex justify-between">
+                        <span>Tukar poin ({sale.points_redeemed} poin)</span>
+                        <span>-{formatRupiah(Number(sale.points_redeemed) * 100)}</span>
                     </p>
                 )}
                 {sale.tax_enabled && (
