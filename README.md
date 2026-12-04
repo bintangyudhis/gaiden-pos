@@ -120,7 +120,7 @@ online (lihat issue #10).
 3. Kasir: keranjang, tahan/lanjutkan, pembayaran, struk (Hari 2, selesai)
 4. Stok multi-gudang, transfer, opname (Hari 3, selesai)
 5. Pembelian, penerimaan barang, hutang pemasok (Hari 4, selesai)
-6. Promo, diskon, PPN 11%, loyalty member
+6. Promo, diskon, PPN 11%, loyalty member (Hari 5, selesai)
 7. Laporan penjualan dan laba + ekspor Excel
 8. Multi-outlet, shift kasir, peran dan log aktivitas
 9. API Sanctum, integrasi, mode offline
@@ -182,3 +182,21 @@ sehingga aksi pesan/terima/bayar tidak berjalan; diperbaiki dengan memakai
 `$pembelian` di controller. Batasan yang diketahui: terima barang selalu ke
 gudang yang tertulis di PO, belum bisa ubah gudang saat terima; retur ke
 pemasok belum ada. Total 114 tes, 380 assertions, semua lolos.
+
+Hari 5 (4 Des 2026): modul promo + loyalty member selesai (issue #7).
+Promo: kode unik (persen atau nominal, batas maks diskon untuk persen,
+min belanja, masa berlaku, kuota pakai, khusus member atau bukan) dengan
+halaman kelola sendiri dan izin baru promo-lihat/promo-kelola (kasir tidak
+punya akses). Loyalty: member dapat 1 poin per Rp10.000 grand total, tukar
+1 poin = Rp100 maksimal sebesar belanja setelah promo dan tidak melebihi
+saldo poin; riwayat poin tampil di halaman pelanggan. Kasir: cek kode promo
+terhadap subtotal, tampilkan poin pelanggan terpilih, kolom kode promo dan
+tukar poin; diskon promo dan tukar poin masuk ke discount_total dan
+dipotong sebelum PPN 11%. Batalkan transaksi membalikkan poin (perolehan
+dihapus, tukaran dikembalikan) dan mengembalikan satu pemakaian promo.
+Seeder membawa 3 promo contoh: HEMAT10 (10% maks Rp50.000, min Rp100.000),
+GAIDEN5K (Rp5.000, min Rp50.000), MEMBER15 (15% maks Rp100.000, khusus
+member, kuota 100). Batasan yang diketahui: promo dan tukar poin hanya
+berlaku di checkout langsung, belum bisa dipakai pada transaksi ditahan;
+tidak ada tier member, hanya member atau bukan. Total 160 tes, 511
+assertions, semua lolos.
