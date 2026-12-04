@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\Product;
+use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
@@ -12,14 +14,21 @@ use Illuminate\Validation\ValidationException;
 
 class SaleService
 {
-    public function __construct(private StockService $stock) {}
+    public function __construct(
+        private StockService $stock,
+        private PromoService $promos,
+        private LoyaltyService $loyalty,
+    ) {}
     /**
-     * Hitung total keranjang: subtotal, diskon global, PPN 11%, grand total.
+     * Hitung total keranjang: subtotal, diskon global, diskon promo,
+     * penukaran poin, PPN 11%, grand total.
+     * Urutan potong: diskon global, lalu promo, lalu tukar poin; PPN
+     * dihitung dari sisa setelah semua potongan.
      *
      * @param  array<int, array{price: float, qty: int, discount?: float}>  $items
      * @return array{subtotal: float, discount_total: float, tax_total: float, grand_total: float}
      */
-    public function calculate(array $items, float $globalDiscountPercent = 0, string $taxMode = 'exclusive', bool $taxEnabled = true): array
+    public function calculate(array $items, float $globalDiscountPercent = 0, string $taxMode = 'exclusive', bool $taxEnabled = true, float $promoDiscount = 0, float $pointsValue = 0): array
     {
         $subtotal = 0;
 
@@ -47,6 +56,19 @@ class SaleService
 
         $discountTotal = round($subtotal * $globalDiscountPercent / 100, 2);
         $taxable = round($subtotal - $discountTotal, 2);
+
+        if ($promoDiscount < 0 || $pointsValue < 0) {
+            throw ValidationException::withMessages(['discount' => 'Potongan promo dan tukar poin tidak boleh negatif.']);
+        }
+
+        if ($promoDiscount + $pointsValue > $taxable) {
+            throw ValidationException::withMessages(['discount' => 'Total potongan promo dan tukar poin melebihi jumlah belanja.']);
+        }
+
+        $promoDiscount = round($promoDiscount, 2);
+        $pointsValue = round($pointsValue, 2);
+        $discountTotal = round($discountTotal + $promoDiscount + $pointsValue, 2);
+        $taxable = round($taxable - $promoDiscount - $pointsValue, 2);
 
         $taxTotal = 0.0;
 
@@ -76,23 +98,64 @@ class SaleService
      * Buat transaksi baru dari keranjang dan selesaikan pembayarannya.
      * Stok berkurang di dalam satu transaksi database.
      *
-     * @param  array{outlet_id: int, customer_id?: int|null, items: array, payments: array, global_discount_percent?: float, tax_mode?: string, tax_enabled?: bool, notes?: string|null}  $data
+     * @param  array{outlet_id: int, customer_id?: int|null, items: array, payments: array, global_discount_percent?: float, tax_mode?: string, tax_enabled?: bool, notes?: string|null, promo_code?: string|null, points_redeemed?: int}  $data
      */
     public function checkout(int $userId, array $data): Sale
     {
         return DB::transaction(function () use ($userId, $data) {
             $outlet = Outlet::findOrFail($data['outlet_id']);
 
+            $customer = isset($data['customer_id'])
+                ? Customer::lockForUpdate()->findOrFail($data['customer_id'])
+                : null;
+
             $items = $this->resolvePrices($data['items'], true);
 
-            $totals = $this->calculate(
+            $baseTotals = $this->calculate(
                 $items,
                 (float) ($data['global_discount_percent'] ?? 0),
                 $data['tax_mode'] ?? 'exclusive',
                 (bool) ($data['tax_enabled'] ?? true),
             );
 
+            $taxableBase = round($baseTotals['subtotal'] - ($baseTotals['discount_total']), 2);
+
+            $promo = null;
+            $promoDiscount = 0.0;
+
+            if (! empty($data['promo_code'])) {
+                $promo = $this->promos->validateCode($data['promo_code'], $taxableBase, $customer);
+                $promoDiscount = $this->promos->calculateDiscount($promo, $taxableBase);
+            }
+
+            $pointsRedeemed = 0;
+            $pointsValue = 0.0;
+
+            if (! empty($data['points_redeemed'])) {
+                if (! $customer) {
+                    throw ValidationException::withMessages(['points_redeemed' => 'Pilih pelanggan member untuk menukar poin.']);
+                }
+
+                $pointsRedeemed = $this->loyalty->effectiveRedeemPoints(
+                    $customer,
+                    (int) $data['points_redeemed'],
+                    round($taxableBase - $promoDiscount, 2),
+                );
+                $pointsValue = $this->loyalty->redeemValue($pointsRedeemed);
+            }
+
+            $totals = $this->calculate(
+                $items,
+                (float) ($data['global_discount_percent'] ?? 0),
+                $data['tax_mode'] ?? 'exclusive',
+                (bool) ($data['tax_enabled'] ?? true),
+                $promoDiscount,
+                $pointsValue,
+            );
+
             $payments = $this->validatePayments($data['payments'], $totals['grand_total']);
+
+            $pointsEarned = $this->loyalty->earnedPoints($customer, $totals['grand_total']);
 
             $sale = Sale::create([
                 'outlet_id' => $outlet->id,
@@ -103,6 +166,11 @@ class SaleService
                 'subtotal' => $totals['subtotal'],
                 'discount_total' => $totals['discount_total'],
                 'global_discount_percent' => (float) ($data['global_discount_percent'] ?? 0),
+                'promo_id' => $promo?->id,
+                'promo_code' => $promo?->code,
+                'promo_discount' => $promoDiscount,
+                'points_redeemed' => $pointsRedeemed,
+                'points_earned' => $pointsEarned,
                 'tax_total' => $totals['tax_total'],
                 'tax_mode' => $data['tax_mode'] ?? 'exclusive',
                 'tax_enabled' => (bool) ($data['tax_enabled'] ?? true),
@@ -115,6 +183,18 @@ class SaleService
 
             $this->storeItemsAndDeductStock($sale, $items);
             $this->storePayments($sale, $data['payments']);
+
+            if ($promo) {
+                $this->promos->markUsed($promo);
+            }
+
+            if ($customer && $pointsRedeemed > 0) {
+                $this->loyalty->redeemPoints($customer, $sale, $pointsRedeemed);
+            }
+
+            if ($customer && $pointsEarned > 0) {
+                $this->loyalty->awardEarnedPoints($customer, $sale, $pointsEarned);
+            }
 
             return $sale->fresh(['items', 'payments']);
         });
@@ -216,6 +296,15 @@ class SaleService
 
             foreach ($sale->items as $item) {
                 $this->restoreStock($sale->outlet_id, $item->product_id, $item->qty, $sale);
+            }
+
+            if ($sale->customer_id) {
+                $customer = Customer::lockForUpdate()->findOrFail($sale->customer_id);
+                $this->loyalty->reverseForVoid($customer, $sale);
+            }
+
+            if ($sale->promo_id) {
+                $this->promos->refundUsage(Promo::findOrFail($sale->promo_id));
             }
 
             $sale->update([
