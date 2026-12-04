@@ -198,5 +198,5 @@ Seeder membawa 3 promo contoh: HEMAT10 (10% maks Rp50.000, min Rp100.000),
 GAIDEN5K (Rp5.000, min Rp50.000), MEMBER15 (15% maks Rp100.000, khusus
 member, kuota 100). Batasan yang diketahui: promo dan tukar poin hanya
 berlaku di checkout langsung, belum bisa dipakai pada transaksi ditahan;
-tidak ada tier member, hanya member atau bukan. Total 160 tes, 511
+tidak ada tier member, hanya member atau bukan. Total 168 tes, 552
 assertions, semua lolos.
