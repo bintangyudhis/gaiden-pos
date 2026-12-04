@@ -171,6 +171,7 @@ export default function PenjualanIndex({ sales, outlets, filters, summary }) {
                             <th className="px-4 py-3 font-semibold text-[#0F172A]">Kasir</th>
                             <th className="px-4 py-3 font-semibold text-[#0F172A]">Pelanggan</th>
                             <th className="px-4 py-3 text-right font-semibold text-[#0F172A]">Total</th>
+                            <th className="px-4 py-3 font-semibold text-[#0F172A]">Promo</th>
                             <th className="px-4 py-3 font-semibold text-[#0F172A]">Status</th>
                             <th className="px-4 py-3 font-semibold text-[#0F172A]">Aksi</th>
                         </tr>
@@ -191,6 +192,9 @@ export default function PenjualanIndex({ sales, outlets, filters, summary }) {
                                 </td>
                                 <td className="px-4 py-3 text-right font-semibold text-[#0F172A]">
                                     {formatRupiah(sale.grand_total)}
+                                </td>
+                                <td className="px-4 py-3 text-slate-600">
+                                    {sale.promo_code || '-'}
                                 </td>
                                 <td className="px-4 py-3">
                                     <span
