@@ -39,6 +39,8 @@ class SaleController extends Controller
             'items.*.qty' => ['required', 'integer', 'min:1'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'global_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'promo_code' => ['nullable', 'string', 'max:20'],
+            'points_redeemed' => ['nullable', 'integer', 'min:0'],
             'tax_mode' => ['nullable', 'string', 'in:exclusive,inclusive'],
             'tax_enabled' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
