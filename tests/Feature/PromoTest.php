@@ -169,4 +169,28 @@ class PromoTest extends TestCase
 
         $response->assertStatus(422);
     }
+
+    public function test_daftar_promo_bisa_dicari_berdasarkan_kode(): void
+    {
+        Promo::create($this->promoPayload());
+        Promo::create($this->promoPayload(['code' => 'GAIDEN5K', 'name' => 'Potongan Rp5.000', 'type' => 'nominal', 'value' => 5000, 'min_purchase' => 50000, 'max_discount' => null]));
+
+        $response = $this->actingAs($this->owner)->get('/promo?search=GAIDEN');
+
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->component('MasterData/Promo/Index')
+            ->has('promos.data', 1));
+    }
+
+    public function test_tanggal_selesai_sebelum_mulai_ditolak(): void
+    {
+        $response = $this->actingAs($this->admin)->post('/promo', $this->promoPayload([
+            'starts_at' => now()->addDays(5)->format('Y-m-d H:i:s'),
+            'ends_at' => now()->format('Y-m-d H:i:s'),
+        ]));
+
+        $response->assertSessionHasErrors('ends_at');
+        $this->assertSame(0, Promo::count());
+    }
 }

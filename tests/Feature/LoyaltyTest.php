@@ -190,6 +190,16 @@ class LoyaltyTest extends TestCase
         $this->assertDatabaseMissing('point_transactions', ['sale_id' => $sale->id]);
     }
 
+    public function test_tukar_poin_negatif_ditolak_validasi(): void
+    {
+        $response = $this->actingAs($this->kasir)->post('/kasir', $this->cartPayload([
+            'points_redeemed' => -5,
+        ]));
+
+        $response->assertSessionHasErrors('points_redeemed');
+        $this->assertSame(0, Sale::count());
+    }
+
     public function test_checkout_promo_kedaluwarsa_ditolak(): void
     {
         Promo::create([
