@@ -98,4 +98,40 @@ class SaleCalculationTest extends TestCase
             ['price' => 10000, 'qty' => 1, 'discount' => 0],
         ], 101);
     }
+
+    public function test_diskon_promo_dipotong_setelah_diskon_global_sebelum_ppn(): void
+    {
+        $result = $this->service->calculate([
+            ['price' => 100000, 'qty' => 2, 'discount' => 0],
+        ], 10, 'exclusive', true, 18000, 0);
+
+        // Subtotal 200.000, global 10% = 20.000, promo 18.000,
+        // kena pajak 162.000, PPN 17.820, grand total 179.820.
+        $this->assertSame(200000.0, $result['subtotal']);
+        $this->assertSame(38000.0, $result['discount_total']);
+        $this->assertSame(17820.0, $result['tax_total']);
+        $this->assertSame(179820.0, $result['grand_total']);
+    }
+
+    public function test_tukar_poin_dipotong_setelah_promo_sebelum_ppn(): void
+    {
+        $result = $this->service->calculate([
+            ['price' => 100000, 'qty' => 1, 'discount' => 0],
+        ], 0, 'exclusive', true, 10000, 5000);
+
+        // Subtotal 100.000, promo 10.000, poin 5.000,
+        // kena pajak 85.000, PPN 9.350, grand total 94.350.
+        $this->assertSame(15000.0, $result['discount_total']);
+        $this->assertSame(9350.0, $result['tax_total']);
+        $this->assertSame(94350.0, $result['grand_total']);
+    }
+
+    public function test_potongan_melebihi_belanja_ditolak(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        $this->service->calculate([
+            ['price' => 10000, 'qty' => 1, 'discount' => 0],
+        ], 0, 'exclusive', true, 9000, 2000);
+    }
 }
