@@ -100,7 +100,7 @@ di hari API).
 | `GET /api/v1/categories` | Daftar kategori aktif beserta jumlah produk |
 | `GET /api/v1/sales` | Daftar penjualan, filter `outlet_id`, `status`, `search`, `per_page` (maks 100) |
 | `GET /api/v1/sales/{id}` | Satu penjualan beserta barang dan pembayaran |
-| `POST /api/v1/sales` | Buat transaksi kasir (keranjang + pembayaran), harga dihitung server |
+| `POST /api/v1/sales` | Buat transaksi kasir (keranjang + pembayaran), harga dihitung server. Terima juga `promo_code` dan `points_redeemed` (member); respons memuat `promo_code`, `promo_discount`, `points_redeemed`, `points_earned` |
 
 Contoh:
 
