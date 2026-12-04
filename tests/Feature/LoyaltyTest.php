@@ -65,6 +65,30 @@ class LoyaltyTest extends TestCase
         ], $overrides);
     }
 
+    public function test_diskon_global_promo_dan_poin_dipotong_berurutan(): void
+    {
+        $response = $this->actingAs($this->kasir)->post('/kasir', $this->cartPayload([
+            'global_discount_percent' => 10,
+            'promo_code' => 'HEMAT10',
+            'points_redeemed' => 50,
+        ]));
+
+        $sale = Sale::first();
+        $this->assertNotNull($sale);
+        $response->assertRedirect(route('penjualan.struk', $sale));
+
+        // Subtotal 200.000, global 10% = 20.000, promo 10% dari 180.000
+        // = 18.000, tukar 50 poin = 5.000, kena pajak 157.000,
+        // PPN 17.270, grand total 174.270. Poin didapat 17.
+        $this->assertSame(43000.0, (float) $sale->discount_total);
+        $this->assertSame(18000.0, (float) $sale->promo_discount);
+        $this->assertSame(50, $sale->points_redeemed);
+        $this->assertSame(17270.0, (float) $sale->tax_total);
+        $this->assertSame(174270.0, (float) $sale->grand_total);
+        $this->assertSame(17, $sale->points_earned);
+        $this->assertSame(67, $this->member->fresh()->points);
+    }
+
     public function test_checkout_pakai_promo_dan_member_dapat_poin(): void
     {
         $response = $this->actingAs($this->kasir)->post('/kasir', $this->cartPayload([
