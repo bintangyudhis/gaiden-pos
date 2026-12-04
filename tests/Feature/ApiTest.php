@@ -104,4 +104,41 @@ class ApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('total', 1);
     }
+
+    public function test_api_penjualan_dengan_promo_dan_tukar_poin(): void
+    {
+        $outlet = \App\Models\Outlet::factory()->create();
+        $product = Product::factory()->create(['selling_price' => 100000, 'stock' => 10]);
+        $member = \App\Models\Customer::factory()->create(['is_member' => true, 'points' => 100]);
+        \App\Models\Promo::create([
+            'code' => 'HEMAT10',
+            'name' => 'Hemat 10%',
+            'type' => 'persen',
+            'value' => 10,
+            'min_purchase' => 100000,
+            'max_discount' => 50000,
+            'is_active' => true,
+        ]);
+        $token = $this->owner->createToken('tes')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/v1/sales', [
+                'outlet_id' => $outlet->id,
+                'customer_id' => $member->id,
+                'items' => [['product_id' => $product->id, 'qty' => 2, 'discount' => 0]],
+                'promo_code' => 'HEMAT10',
+                'points_redeemed' => 50,
+                'tax_mode' => 'exclusive',
+                'tax_enabled' => true,
+                'payments' => [['method' => 'tunai', 'amount' => 200000]],
+            ]);
+
+        $response->assertCreated();
+        $response->assertJsonPath('promo_code', 'HEMAT10');
+        $response->assertJsonPath('promo_discount', '20000.00');
+        $response->assertJsonPath('points_redeemed', 50);
+        $response->assertJsonPath('points_earned', 19);
+        $response->assertJsonPath('grand_total', '194250.00');
+        $this->assertSame(69, $member->fresh()->points);
+    }
 }
