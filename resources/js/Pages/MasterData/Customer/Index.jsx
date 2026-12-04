@@ -194,7 +194,21 @@ export default function CustomerIndex({ customers, filters }) {
                                         {customer.points}
                                     </td>
                                     <td className="px-5 py-3">
-                                        <div className="flex gap-2">
+                                        <div className="flex flex-wrap gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    router.get(
+                                                        route(
+                                                            'pelanggan.riwayat-poin',
+                                                            customer.id,
+                                                        ),
+                                                    )
+                                                }
+                                                className="inline-flex min-h-[44px] items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50"
+                                            >
+                                                Riwayat Poin
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={() =>

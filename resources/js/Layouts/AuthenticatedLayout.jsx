@@ -9,6 +9,7 @@ const NAV_ITEMS = [
     { label: 'Kategori', href: 'kategori.index', pattern: 'kategori.*' },
     { label: 'Satuan', href: 'satuan.index', pattern: 'satuan.*' },
     { label: 'Pelanggan', href: 'pelanggan.index', pattern: 'pelanggan.*' },
+    { label: 'Promo', href: 'promo.index', pattern: 'promo.*' },
     { label: 'Pemasok', href: 'pemasok.index', pattern: 'pemasok.*' },
     { label: 'Outlet', href: 'outlet.index', pattern: 'outlet.*' },
     { label: 'Gudang', href: 'gudang.index', pattern: 'gudang.*' },
