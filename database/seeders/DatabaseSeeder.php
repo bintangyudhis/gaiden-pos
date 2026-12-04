@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
             SaleSeeder::class,
             StockSeeder::class,
             PurchaseSeeder::class,
+            PromoSeeder::class,
         ]);
     }
 }

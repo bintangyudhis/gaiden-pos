@@ -61,4 +61,17 @@ class CustomerController extends Controller
 
         return redirect()->route('pelanggan.index')->with('success', 'Pelanggan dihapus.');
     }
+
+    public function pointHistory(Customer $pelanggan): Response
+    {
+        $history = $pelanggan->pointTransactions()
+            ->with('sale:id,invoice_number')
+            ->paginate(15)
+            ->withQueryString();
+
+        return Inertia::render('MasterData/Customer/PointHistory', [
+            'customer' => $pelanggan,
+            'history' => $history,
+        ]);
+    }
 }

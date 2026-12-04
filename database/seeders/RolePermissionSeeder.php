@@ -28,6 +28,8 @@ class RolePermissionSeeder extends Seeder
             'pembelian-lihat',
             'pembelian-kelola',
             'hutang-kelola',
+            'promo-lihat',
+            'promo-kelola',
             'laporan-lihat',
             'pengguna-kelola',
         ];
@@ -58,6 +60,8 @@ class RolePermissionSeeder extends Seeder
             'pembelian-lihat',
             'pembelian-kelola',
             'hutang-kelola',
+            'promo-lihat',
+            'promo-kelola',
             'laporan-lihat',
         ]);
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\OutletController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PromoController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchasePaymentController;
 use App\Http\Controllers\PurchaseReceiptController;
@@ -53,6 +54,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->except(['create', 'edit', 'show'])
         ->middleware('permission:pelanggan-kelola');
 
+    Route::get('/pelanggan/{pelanggan}/riwayat-poin', [CustomerController::class, 'pointHistory'])
+        ->middleware('permission:pelanggan-kelola')
+        ->name('pelanggan.riwayat-poin');
+
+    Route::get('/promo', [PromoController::class, 'index'])
+        ->middleware('permission:promo-lihat')
+        ->name('promo.index');
+
+    Route::middleware('permission:promo-kelola')->group(function () {
+        Route::post('/promo', [PromoController::class, 'store'])->name('promo.store');
+        Route::put('/promo/{promo}', [PromoController::class, 'update'])->name('promo.update');
+        Route::delete('/promo/{promo}', [PromoController::class, 'destroy'])->name('promo.destroy');
+    });
+
     Route::resource('pemasok', SupplierController::class)
         ->except(['create', 'edit', 'show'])
         ->middleware('permission:supplier-kelola');
@@ -69,6 +84,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/kasir', [CashierController::class, 'index'])->name('kasir.index');
         Route::get('/kasir/produk', [CashierController::class, 'searchProducts'])->name('kasir.produk');
         Route::post('/kasir', [CashierController::class, 'store'])->name('kasir.store');
+        Route::post('/kasir/cek-promo', [CashierController::class, 'checkPromo'])->name('kasir.cek-promo');
         Route::post('/kasir/tahan', [CashierController::class, 'hold'])->name('kasir.hold');
         Route::post('/kasir/{sale}/selesaikan', [CashierController::class, 'completeHeld'])->name('kasir.complete');
         Route::delete('/kasir/{sale}', [CashierController::class, 'destroyHeld'])->name('kasir.destroy-held');

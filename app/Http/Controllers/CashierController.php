@@ -6,16 +6,18 @@ use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Services\PromoService;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CashierController extends Controller
 {
-    public function __construct(private SaleService $sales) {}
+    public function __construct(private SaleService $sales, private PromoService $promos) {}
 
     public function index(Request $request): Response
     {
@@ -43,7 +45,7 @@ class CashierController extends Controller
         return Inertia::render('Kasir/Index', [
             'products' => $products,
             'outlets' => Outlet::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
-            'customers' => Customer::orderBy('name')->get(['id', 'name', 'phone', 'is_member']),
+            'customers' => Customer::orderBy('name')->get(['id', 'name', 'phone', 'is_member', 'points']),
             'heldSales' => $heldSales,
             'heldSale' => $heldSale,
             'filters' => ['search' => $request->input('search')],
@@ -59,6 +61,33 @@ class CashierController extends Controller
             ->get(['id', 'name', 'sku', 'barcode', 'selling_price', 'stock']);
 
         return response()->json(['data' => $products]);
+    }
+
+    public function checkPromo(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:20'],
+            'subtotal' => ['required', 'numeric', 'min:0'],
+            'customer_id' => ['nullable', 'exists:customers,id'],
+        ]);
+
+        $customer = $data['customer_id'] ? Customer::findOrFail($data['customer_id']) : null;
+
+        try {
+            $promo = $this->promos->validateCode($data['code'], (float) $data['subtotal'], $customer);
+        } catch (ValidationException $e) {
+            return response()->json(['message' => $e->errors()['promo_code'][0] ?? 'Kode promo tidak valid.'], 422);
+        }
+
+        return response()->json([
+            'data' => [
+                'code' => $promo->code,
+                'name' => $promo->name,
+                'type' => $promo->type,
+                'value' => (float) $promo->value,
+                'discount' => $this->promos->calculateDiscount($promo, (float) $data['subtotal']),
+            ],
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -123,6 +152,8 @@ class CashierController extends Controller
             'items.*.qty' => ['required', 'integer', 'min:1'],
             'items.*.discount' => ['nullable', 'numeric', 'min:0'],
             'global_discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'promo_code' => ['nullable', 'string', 'max:20'],
+            'points_redeemed' => ['nullable', 'integer', 'min:0'],
             'tax_mode' => ['nullable', 'string', 'in:exclusive,inclusive'],
             'tax_enabled' => ['nullable', 'boolean'],
             'held_label' => ['nullable', 'string', 'max:100'],
