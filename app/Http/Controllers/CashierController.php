@@ -71,7 +71,7 @@ class CashierController extends Controller
             'customer_id' => ['nullable', 'exists:customers,id'],
         ]);
 
-        $customer = $data['customer_id'] ? Customer::findOrFail($data['customer_id']) : null;
+        $customer = ($data['customer_id'] ?? null) ? Customer::findOrFail($data['customer_id']) : null;
 
         try {
             $promo = $this->promos->validateCode($data['code'], (float) $data['subtotal'], $customer);
