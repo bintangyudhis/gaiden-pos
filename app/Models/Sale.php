@@ -41,6 +41,11 @@ class Sale extends Model
         'completed_at',
         'voided_at',
         'void_reason',
+        'promo_id',
+        'promo_code',
+        'promo_discount',
+        'points_redeemed',
+        'points_earned',
     ];
 
     protected function casts(): array
@@ -54,6 +59,7 @@ class Sale extends Model
             'grand_total' => 'decimal:2',
             'paid_total' => 'decimal:2',
             'change_total' => 'decimal:2',
+            'promo_discount' => 'decimal:2',
             'completed_at' => 'datetime',
             'voided_at' => 'datetime',
         ];
@@ -82,6 +88,16 @@ class Sale extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
+    }
+
+    public function promo(): BelongsTo
+    {
+        return $this->belongsTo(Promo::class);
+    }
+
+    public function pointTransactions(): HasMany
+    {
+        return $this->hasMany(PointTransaction::class);
     }
 
     public function isHeld(): bool
