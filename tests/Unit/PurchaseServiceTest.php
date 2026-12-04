@@ -70,7 +70,7 @@ class PurchaseServiceTest extends TestCase
         $this->assertEquals(175380, (float) $purchase->total);
         $this->assertEquals(175380, $purchase->remainingAmount());
         $this->assertCount(2, $purchase->items);
-        $this->assertStringStartsWith('PO-20261203-', $purchase->number);
+        $this->assertStringStartsWith('PO-'.now()->format('Ymd').'-', $purchase->number);
     }
 
     public function test_buat_po_menolak_diskon_global_melebihi_subtotal(): void
@@ -114,7 +114,7 @@ class PurchaseServiceTest extends TestCase
             ['purchase_item_id' => $purchase->items[0]->id, 'qty' => 10],
         ]);
 
-        $this->assertStringStartsWith('TRM-20261203-', $receipt->number);
+        $this->assertStringStartsWith('TRM-'.now()->format('Ymd').'-', $receipt->number);
         $this->assertSame('diterima_sebagian', $purchase->fresh()->status);
         $this->assertSame(20, (int) $this->kopi->fresh()->stock);
         $this->assertDatabaseHas('stock_movements', [

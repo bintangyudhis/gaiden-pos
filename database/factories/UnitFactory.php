@@ -12,7 +12,7 @@ class UnitFactory extends Factory
 
         return [
             'name' => ucfirst($name),
-            'symbol' => substr($name, 0, 3),
+            'symbol' => fake()->unique()->lexify('???'),
             'is_active' => true,
         ];
     }
