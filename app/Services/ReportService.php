@@ -71,14 +71,14 @@ class ReportService
         return [
             'transaksi' => $transaksi,
             'omzet' => $omzet,
-            'rata_rata_transaksi' => $transaksi > 0 ? round($omzet / $transaksi, 2) : 0,
+            'rata_rata_transaksi' => $transaksi > 0 ? round($omzet / $transaksi, 2) : 0.0,
             'diskon_total' => $diskon,
             'ppn_total' => $ppn,
             'pendapatan_bersih' => $pendapatanBersih,
             'hpp' => $hpp,
             'item_terjual' => $itemTerjual,
             'laba_kotor' => $labaKotor,
-            'margin_persen' => $pendapatanBersih > 0 ? round($labaKotor / $pendapatanBersih * 100, 2) : 0,
+            'margin_persen' => $pendapatanBersih > 0 ? round($labaKotor / $pendapatanBersih * 100, 2) : 0.0,
         ];
     }
 
@@ -172,7 +172,7 @@ class ReportService
                 'kasir' => $row->kasir,
                 'transaksi' => (int) $row->transaksi,
                 'omzet' => (float) $row->omzet,
-                'rata_rata_transaksi' => (int) $row->transaksi > 0 ? round((float) $row->omzet / (int) $row->transaksi, 2) : 0,
+                'rata_rata_transaksi' => (int) $row->transaksi > 0 ? round((float) $row->omzet / (int) $row->transaksi, 2) : 0.0,
             ])->all();
     }
 
