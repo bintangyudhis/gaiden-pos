@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Outlet;
 use App\Models\User;
 use App\Services\ReportService;
+use App\Support\SimpleXlsx;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\StreamedResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,14 +37,34 @@ class ReportController extends Controller
     }
 
     /**
-     * Ekspor laporan sebagai CSV (dibuka langsung di Excel/LibreOffice).
+     * Ekspor laporan sebagai CSV (dibuka langsung di Excel/LibreOffice)
+     * atau XLSX asli (format=xlsx, tanpa dependensi luar).
      * Jenis: penjualan (per baris barang), produk (ringkasan per produk),
-     * harian (ringkasan per hari). Format xlsx menyusul di commit berikut.
+     * harian (ringkasan per hari).
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request): StreamedResponse|HttpResponse
     {
         $filters = $this->validatedFilters($request);
-        $jenis = $request->validate(['jenis' => ['nullable', 'in:penjualan,produk,harian']])['jenis'] ?? 'penjualan';
+        $params = $request->validate([
+            'jenis' => ['nullable', 'in:penjualan,produk,harian'],
+            'format' => ['nullable', 'in:csv,xlsx'],
+        ]);
+        $jenis = $params['jenis'] ?? 'penjualan';
+        $format = $params['format'] ?? 'csv';
+
+        if ($format === 'xlsx') {
+            [$headers, $rows] = $this->exportRows($filters, $jenis);
+            $filename = 'laporan-'.$jenis.'-'.$filters['dari'].'-'.$filters['sampai'].'.xlsx';
+
+            return response(
+                SimpleXlsx::build([$headers, ...$rows], 'Laporan '.ucfirst($jenis)),
+                200,
+                [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+                ]
+            );
+        }
 
         $filename = 'laporan-'.$jenis.'-'.$filters['dari'].'-'.$filters['sampai'].'.csv';
 
@@ -92,6 +114,62 @@ class ReportController extends Controller
 
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Baris ekspor untuk format xlsx: [header, baris-baris].
+     * Detail penjualan dibatasi 5.000 baris barang supaya berkas tetap
+     * ringan; untuk rentang lebih besar, persempit tanggal atau pakai CSV.
+     */
+    private function exportRows(array $filters, string $jenis): array
+    {
+        if ($jenis === 'produk') {
+            $headers = ['Produk', 'Qty Terjual', 'Omzet', 'HPP', 'Laba Kotor'];
+            $rows = array_map(fn ($r) => [$r['product_name'], $r['qty'], $r['omzet'], $r['hpp'], $r['laba_kotor']], $this->reports->byProduct($filters, 1000));
+
+            return [$headers, $rows];
+        }
+
+        if ($jenis === 'harian') {
+            $headers = ['Tanggal', 'Transaksi', 'Omzet', 'Pendapatan Bersih', 'HPP', 'Laba Kotor'];
+            $rows = array_map(fn ($r) => [$r['tanggal'], $r['transaksi'], $r['omzet'], $r['pendapatan_bersih'], $r['hpp'], $r['laba_kotor']], $this->reports->byDay($filters));
+
+            return [$headers, $rows];
+        }
+
+        $headers = ['Tanggal', 'Invoice', 'Outlet', 'Kasir', 'Pelanggan', 'Barang', 'Qty', 'Harga', 'Diskon', 'Subtotal', 'HPP', 'Laba', 'PPN', 'Grand Total'];
+        $rows = [];
+        $this->reports->baseQuery($filters)
+            ->with(['outlet:id,name', 'customer:id,name', 'user:id,name', 'items'])
+            ->orderBy('completed_at')
+            ->chunk(200, function ($sales) use (&$rows) {
+                foreach ($sales as $sale) {
+                    foreach ($sale->items as $item) {
+                        $hpp = (float) $item->cost * (int) $item->qty;
+                        $rows[] = [
+                            $sale->completed_at?->format('Y-m-d H:i'),
+                            $sale->invoice_number,
+                            $sale->outlet?->name,
+                            $sale->user?->name,
+                            $sale->customer?->name,
+                            $item->product_name,
+                            $item->qty,
+                            (float) $item->price,
+                            (float) $item->discount,
+                            (float) $item->subtotal,
+                            $hpp,
+                            round((float) $item->subtotal - $hpp, 2),
+                            (float) $sale->tax_total,
+                            (float) $sale->grand_total,
+                        ];
+                        if (count($rows) >= 5000) {
+                            return false;
+                        }
+                    }
+                }
+            });
+
+        return [$headers, $rows];
     }
 
     /**
