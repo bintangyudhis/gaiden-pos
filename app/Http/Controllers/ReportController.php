@@ -7,8 +7,7 @@ use App\Models\User;
 use App\Services\ReportService;
 use App\Support\SimpleXlsx;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response as HttpResponse;
-use Illuminate\Http\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,7 +41,7 @@ class ReportController extends Controller
      * Jenis: penjualan (per baris barang), produk (ringkasan per produk),
      * harian (ringkasan per hari).
      */
-    public function export(Request $request): StreamedResponse|HttpResponse
+    public function export(Request $request): SymfonyResponse
     {
         $filters = $this->validatedFilters($request);
         $params = $request->validate([
