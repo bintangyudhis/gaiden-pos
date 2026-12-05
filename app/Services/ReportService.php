@@ -81,4 +81,57 @@ class ReportService
             'margin_persen' => $pendapatanBersih > 0 ? round($labaKotor / $pendapatanBersih * 100, 2) : 0,
         ];
     }
+
+    /**
+     * Penjualan per hari: transaksi, omzet, HPP, laba kotor.
+     */
+    public function byDay(array $filters): array
+    {
+        $rows = $this->baseQuery($filters)
+            ->selectRaw('DATE(completed_at) as tanggal, COUNT(*) as transaksi, SUM(grand_total) as omzet, SUM(subtotal - discount_total) as pendapatan_bersih')
+            ->groupByRaw('DATE(completed_at)')
+            ->orderBy('tanggal')
+            ->get();
+
+        $hppPerDay = $this->itemsQuery($filters)
+            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->selectRaw('DATE(sales.completed_at) as tanggal, COALESCE(SUM(sale_items.cost * sale_items.qty), 0) as hpp')
+            ->groupByRaw('DATE(sales.completed_at)')
+            ->pluck('hpp', 'tanggal');
+
+        return $rows->map(function ($row) use ($hppPerDay) {
+            $pendapatan = (float) $row->pendapatan_bersih;
+            $hpp = (float) ($hppPerDay[$row->tanggal] ?? 0);
+
+            return [
+                'tanggal' => $row->tanggal,
+                'transaksi' => (int) $row->transaksi,
+                'omzet' => (float) $row->omzet,
+                'pendapatan_bersih' => $pendapatan,
+                'hpp' => $hpp,
+                'laba_kotor' => round($pendapatan - $hpp, 2),
+            ];
+        })->all();
+    }
+
+    /**
+     * Produk terlaris: qty terjual, omzet, HPP, laba per produk.
+     */
+    public function byProduct(array $filters, int $limit = 10): array
+    {
+        return $this->itemsQuery($filters)
+            ->selectRaw('sale_items.product_id, sale_items.product_name, SUM(sale_items.qty) as qty, SUM(sale_items.subtotal) as omzet, COALESCE(SUM(sale_items.cost * sale_items.qty), 0) as hpp')
+            ->groupBy('sale_items.product_id', 'sale_items.product_name')
+            ->orderByDesc('qty')
+            ->limit($limit)
+            ->get()
+            ->map(fn ($row) => [
+                'product_id' => $row->product_id,
+                'product_name' => $row->product_name,
+                'qty' => (int) $row->qty,
+                'omzet' => (float) $row->omzet,
+                'hpp' => (float) $row->hpp,
+                'laba_kotor' => round((float) $row->omzet - (float) $row->hpp, 2),
+            ])->all();
+    }
 }
