@@ -22,6 +22,7 @@ class SaleItemFactory extends Factory
             'product_name' => $this->faker->words(2, true),
             'price' => $price,
             'discount' => 0,
+            'cost' => (int) round($price * 0.6),
             'qty' => $qty,
             'subtotal' => $price * $qty,
         ];
