@@ -11,6 +11,7 @@ use App\Http\Controllers\PromoController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchasePaymentController;
 use App\Http\Controllers\PurchaseReceiptController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockOpnameController;
@@ -138,6 +139,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/pembelian/{pembelian}/batal', [PurchaseController::class, 'cancel'])->name('pembelian.cancel');
         Route::get('/pembelian/{pembelian}/terima', [PurchaseReceiptController::class, 'create'])->name('penerimaan.create');
         Route::post('/pembelian/{pembelian}/terima', [PurchaseReceiptController::class, 'store'])->name('penerimaan.store');
+    });
+
+    Route::middleware('permission:laporan-lihat')->group(function () {
+        Route::get('/laporan', [ReportController::class, 'index'])->name('laporan.index');
+        Route::get('/laporan/export', [ReportController::class, 'export'])->name('laporan.export');
     });
 
     Route::middleware('permission:hutang-kelola')->group(function () {
