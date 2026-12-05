@@ -16,6 +16,7 @@ class SaleItem extends Model
         'product_name',
         'price',
         'discount',
+        'cost',
         'qty',
         'subtotal',
     ];
@@ -25,6 +26,7 @@ class SaleItem extends Model
         return [
             'price' => 'decimal:2',
             'discount' => 'decimal:2',
+            'cost' => 'decimal:2',
             'subtotal' => 'decimal:2',
         ];
     }
