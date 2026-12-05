@@ -411,6 +411,7 @@ class SaleService
                 'product_name' => $product->name,
                 'price' => $product->selling_price,
                 'discount' => (float) ($item['discount'] ?? 0),
+                'cost' => $product->purchase_price,
                 'qty' => (int) $item['qty'],
                 'subtotal' => round(((float) $product->selling_price - (float) ($item['discount'] ?? 0)) * (int) $item['qty'], 2),
             ]);
