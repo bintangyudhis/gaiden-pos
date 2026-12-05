@@ -18,6 +18,7 @@ const NAV_ITEMS = [
     { label: 'Opname', href: 'opname.index', pattern: 'opname.*' },
     { label: 'Pembelian', href: 'pembelian.index', pattern: 'pembelian.*' },
     { label: 'Hutang Pemasok', href: 'hutang.index', pattern: 'hutang.*' },
+    { label: 'Laporan', href: 'laporan.index', pattern: 'laporan.*' },
 ];
 
 function SidebarContent({ onNavigate }) {
