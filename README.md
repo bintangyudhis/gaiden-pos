@@ -121,7 +121,7 @@ online (lihat issue #10).
 4. Stok multi-gudang, transfer, opname (Hari 3, selesai)
 5. Pembelian, penerimaan barang, hutang pemasok (Hari 4, selesai)
 6. Promo, diskon, PPN 11%, loyalty member (Hari 5, selesai)
-7. Laporan penjualan dan laba + ekspor Excel
+7. Laporan penjualan dan laba + ekspor Excel (Hari 6, selesai)
 8. Multi-outlet, shift kasir, peran dan log aktivitas
 9. API Sanctum, integrasi, mode offline
 10. Audit menyeluruh + README final
@@ -200,3 +200,22 @@ member, kuota 100). Batasan yang diketahui: promo dan tukar poin hanya
 berlaku di checkout langsung, belum bisa dipakai pada transaksi ditahan;
 tidak ada tier member, hanya member atau bukan. Total 168 tes, 552
 assertions, semua lolos.
+
+Hari 6 (5 Des 2026): modul laporan penjualan dan laba selesai (issue #8).
+Halaman Laporan (izin laporan-lihat, owner dan admin; kasir ditolak):
+filter tanggal, outlet, dan kasir; kartu ringkasan omzet, laba kotor,
+margin, transaksi, rata-rata per transaksi, pendapatan bersih, HPP,
+diskon, dan PPN. Tabel per hari, produk terlaris, per kategori, per
+kasir, per metode bayar, per outlet, plus daftar transaksi. Rumus:
+pendapatan bersih = subtotal dikurangi diskon (sebelum PPN); HPP =
+jumlah harga beli x qty; laba kotor = pendapatan bersih dikurangi HPP.
+Harga beli dicatat per barang saat transaksi (kolom baru
+sale_items.cost, diisi SaleService di checkout langsung dan transaksi
+ditahan) supaya laba tetap benar walau harga beli produk berubah
+kemudian. Ekspor CSV (streaming) dan XLSX asli (penulis minimal tanpa
+dependensi baru) untuk jenis penjualan, produk, dan harian. Batasan
+yang diketahui: ekspor XLSX detail penjualan dibatasi 5.000 baris
+barang (pakai CSV atau persempit tanggal untuk rentang lebih besar);
+laporan hanya menghitung transaksi selesai, transaksi ditahan dan batal
+tidak masuk. Total 183 tes, 622 assertions, semua lolos. Halaman
+laporan dan kedua ekspor sudah dicoba lewat server lokal.
