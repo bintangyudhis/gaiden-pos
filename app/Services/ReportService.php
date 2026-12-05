@@ -175,4 +175,71 @@ class ReportService
                 'rata_rata_transaksi' => (int) $row->transaksi > 0 ? round((float) $row->omzet / (int) $row->transaksi, 2) : 0,
             ])->all();
     }
+
+    /**
+     * Penjualan per metode pembayaran: jumlah pakai + total diterima.
+     * Kembalian tidak ikut: yang dihitung amount pembayaran, bukan grand total.
+     */
+    public function byPaymentMethod(array $filters): array
+    {
+        $saleIds = $this->baseQuery($filters)->select('sales.id');
+
+        return \App\Models\Payment::query()
+            ->whereIn('sale_id', $saleIds)
+            ->selectRaw('method, COUNT(*) as dipakai, SUM(amount) as total')
+            ->groupBy('method')
+            ->orderByDesc('total')
+            ->get()
+            ->map(fn ($row) => [
+                'method' => $row->method,
+                'dipakai' => (int) $row->dipakai,
+                'total' => (float) $row->total,
+            ])->all();
+    }
+
+    /**
+     * Penjualan per outlet: transaksi, omzet, laba kotor.
+     */
+    public function byOutlet(array $filters): array
+    {
+        $rows = $this->baseQuery($filters)
+            ->join('outlets', 'outlets.id', '=', 'sales.outlet_id')
+            ->selectRaw('sales.outlet_id, outlets.name as outlet, COUNT(*) as transaksi, SUM(sales.grand_total) as omzet, SUM(sales.subtotal - sales.discount_total) as pendapatan_bersih')
+            ->groupBy('sales.outlet_id', 'outlets.name')
+            ->orderByDesc('omzet')
+            ->get();
+
+        $hppPerOutlet = $this->itemsQuery($filters)
+            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->selectRaw('sales.outlet_id, COALESCE(SUM(sale_items.cost * sale_items.qty), 0) as hpp')
+            ->groupBy('sales.outlet_id')
+            ->pluck('hpp', 'outlet_id');
+
+        return $rows->map(function ($row) use ($hppPerOutlet) {
+            $pendapatan = (float) $row->pendapatan_bersih;
+            $hpp = (float) ($hppPerOutlet[$row->outlet_id] ?? 0);
+
+            return [
+                'outlet_id' => $row->outlet_id,
+                'outlet' => $row->outlet,
+                'transaksi' => (int) $row->transaksi,
+                'omzet' => (float) $row->omzet,
+                'pendapatan_bersih' => $pendapatan,
+                'hpp' => $hpp,
+                'laba_kotor' => round($pendapatan - $hpp, 2),
+            ];
+        })->all();
+    }
+
+    /**
+     * Daftar transaksi selesai dalam filter, untuk tabel detail dan ekspor.
+     */
+    public function salesList(array $filters)
+    {
+        return $this->baseQuery($filters)
+            ->with(['outlet:id,name', 'customer:id,name', 'user:id,name', 'items'])
+            ->orderByDesc('completed_at')
+            ->paginate(15)
+            ->withQueryString();
+    }
 }
