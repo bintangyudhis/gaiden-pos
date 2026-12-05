@@ -134,4 +134,45 @@ class ReportService
                 'laba_kotor' => round((float) $row->omzet - (float) $row->hpp, 2),
             ])->all();
     }
+
+    /**
+     * Penjualan per kategori: qty, omzet, HPP, laba.
+     */
+    public function byCategory(array $filters): array
+    {
+        return $this->itemsQuery($filters)
+            ->join('products', 'products.id', '=', 'sale_items.product_id')
+            ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+            ->selectRaw('COALESCE(categories.name, ?) as kategori, SUM(sale_items.qty) as qty, SUM(sale_items.subtotal) as omzet, COALESCE(SUM(sale_items.cost * sale_items.qty), 0) as hpp', ['Tanpa Kategori'])
+            ->groupBy('categories.name')
+            ->orderByDesc('omzet')
+            ->get()
+            ->map(fn ($row) => [
+                'kategori' => $row->kategori,
+                'qty' => (int) $row->qty,
+                'omzet' => (float) $row->omzet,
+                'hpp' => (float) $row->hpp,
+                'laba_kotor' => round((float) $row->omzet - (float) $row->hpp, 2),
+            ])->all();
+    }
+
+    /**
+     * Penjualan per kasir: transaksi, omzet, rata-rata per transaksi.
+     */
+    public function byCashier(array $filters): array
+    {
+        return $this->baseQuery($filters)
+            ->join('users', 'users.id', '=', 'sales.user_id')
+            ->selectRaw('sales.user_id, users.name as kasir, COUNT(*) as transaksi, SUM(sales.grand_total) as omzet')
+            ->groupBy('sales.user_id', 'users.name')
+            ->orderByDesc('omzet')
+            ->get()
+            ->map(fn ($row) => [
+                'user_id' => $row->user_id,
+                'kasir' => $row->kasir,
+                'transaksi' => (int) $row->transaksi,
+                'omzet' => (float) $row->omzet,
+                'rata_rata_transaksi' => (int) $row->transaksi > 0 ? round((float) $row->omzet / (int) $row->transaksi, 2) : 0,
+            ])->all();
+    }
 }
