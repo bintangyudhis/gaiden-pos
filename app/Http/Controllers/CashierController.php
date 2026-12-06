@@ -44,12 +44,30 @@ class CashierController extends Controller
 
         return Inertia::render('Kasir/Index', [
             'products' => $products,
-            'outlets' => Outlet::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code']),
+            'outlets' => $this->visibleOutlets($request),
+            'defaultOutletId' => $request->user()->outlet_id,
             'customers' => Customer::orderBy('name')->get(['id', 'name', 'phone', 'is_member', 'points']),
             'heldSales' => $heldSales,
             'heldSale' => $heldSale,
             'filters' => ['search' => $request->input('search')],
         ]);
+    }
+
+    /**
+     * Kasir yang sudah dipasangi outlet asal hanya melihat outlet itu;
+     * pemilik dan admin bebas memilih semua outlet aktif.
+     */
+    private function visibleOutlets(Request $request)
+    {
+        $user = $request->user();
+
+        $query = Outlet::where('is_active', true)->orderBy('name');
+
+        if ($user->outlet_id && ! $user->hasRole('owner') && ! $user->hasRole('admin')) {
+            $query->where('id', $user->outlet_id);
+        }
+
+        return $query->get(['id', 'name', 'code']);
     }
 
     public function searchProducts(Request $request): JsonResponse
@@ -144,8 +162,15 @@ class CashierController extends Controller
 
     private function validateCart(Request $request, bool $withPayments = true): array
     {
+        $user = $request->user();
+
         $rules = [
-            'outlet_id' => ['required', 'exists:outlets,id'],
+            'outlet_id' => ['required', 'exists:outlets,id', function ($attribute, $value, $fail) use ($user) {
+                if ($user->outlet_id && ! $user->hasRole('owner') && ! $user->hasRole('admin')
+                    && (int) $value !== (int) $user->outlet_id) {
+                    $fail('Kasir hanya bisa bertransaksi di outlet asalnya.');
+                }
+            }],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],

@@ -43,7 +43,15 @@ function calcTotals(cart, globalDiscountPercent, taxMode, taxEnabled, promoDisco
     return { subtotal, discountTotal, promoDiscount, pointsValue, taxTotal, grandTotal };
 }
 
-export default function KasirIndex({ products, outlets, customers, heldSales, heldSale, filters }) {
+export default function KasirIndex({
+    products,
+    outlets,
+    defaultOutletId,
+    customers,
+    heldSales,
+    heldSale,
+    filters,
+}) {
     const [cart, setCart] = useState(() =>
         heldSale
             ? heldSale.items.map((item) => ({
@@ -59,7 +67,9 @@ export default function KasirIndex({ products, outlets, customers, heldSales, he
     );
     const [search, setSearch] = useState(filters.search || '');
     const [searchResults, setSearchResults] = useState(null);
-    const [outletId, setOutletId] = useState(outlets[0]?.id || '');
+    const [outletId, setOutletId] = useState(
+        defaultOutletId || outlets[0]?.id || '',
+    );
     const [customerId, setCustomerId] = useState(heldSale?.customer_id || '');
     const [globalDiscount, setGlobalDiscount] = useState(
         heldSale ? Number(heldSale.global_discount_percent) : 0,
