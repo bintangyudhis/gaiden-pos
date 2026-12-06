@@ -32,6 +32,7 @@ class RolePermissionSeeder extends Seeder
             'promo-kelola',
             'laporan-lihat',
             'pengguna-kelola',
+            'shift-akses',
         ];
 
         foreach ($permissions as $name) {
@@ -63,6 +64,7 @@ class RolePermissionSeeder extends Seeder
             'promo-lihat',
             'promo-kelola',
             'laporan-lihat',
+            'shift-akses',
         ]);
 
         $kasir = Role::firstOrCreate(['name' => 'kasir']);
@@ -72,6 +74,7 @@ class RolePermissionSeeder extends Seeder
             'penjualan-lihat',
             'stok-lihat',
             'pelanggan-kelola',
+            'shift-akses',
         ]);
     }
 }

@@ -13,6 +13,7 @@ use App\Http\Controllers\PurchasePaymentController;
 use App\Http\Controllers\PurchaseReceiptController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleController;
+use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\StockTransferController;
@@ -80,6 +81,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('gudang', WarehouseController::class)
         ->except(['create', 'edit', 'show'])
         ->middleware('permission:gudang-kelola');
+
+    Route::middleware('permission:shift-akses')->group(function () {
+        Route::get('/shift', [ShiftController::class, 'index'])->name('shift.index');
+        Route::post('/shift', [ShiftController::class, 'store'])->name('shift.store');
+        Route::post('/shift/{shift}/tutup', [ShiftController::class, 'close'])->name('shift.close');
+    });
 
     Route::middleware('permission:kasir-akses')->group(function () {
         Route::get('/kasir', [CashierController::class, 'index'])->name('kasir.index');
