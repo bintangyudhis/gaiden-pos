@@ -7,7 +7,9 @@ use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Promo;
 use App\Models\Sale;
+use App\Models\Shift;
 use App\Models\StockMovement;
+use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -102,6 +104,8 @@ class SaleService
      */
     public function checkout(int $userId, array $data): Sale
     {
+        $this->requireOpenShift($userId, (int) $data['outlet_id']);
+
         return DB::transaction(function () use ($userId, $data) {
             $outlet = Outlet::findOrFail($data['outlet_id']);
 
@@ -205,6 +209,8 @@ class SaleService
      */
     public function hold(int $userId, array $data): Sale
     {
+        $this->requireOpenShift($userId, (int) $data['outlet_id']);
+
         return DB::transaction(function () use ($userId, $data) {
             $outlet = Outlet::findOrFail($data['outlet_id']);
 
@@ -256,11 +262,13 @@ class SaleService
      * Selesaikan transaksi yang ditahan: validasi stok ulang, kurangi stok,
      * catat pembayaran.
      */
-    public function completeHeld(Sale $sale, array $payments): Sale
+    public function completeHeld(int $userId, Sale $sale, array $payments): Sale
     {
         if (! $sale->isHeld()) {
             throw ValidationException::withMessages(['sale' => 'Hanya transaksi ditahan yang bisa diselesaikan.']);
         }
+
+        $this->requireOpenShift($userId, (int) $sale->outlet_id);
 
         return DB::transaction(function () use ($sale, $payments) {
             $sale->load('items');
@@ -316,6 +324,32 @@ class SaleService
 
             return $sale->fresh(['items', 'payments']);
         });
+    }
+
+    /**
+     * Transaksi kasir hanya boleh jalan saat kasir punya shift terbuka
+     * di outlet itu. Pemilik dikecualikan supaya bisa koreksi tanpa
+     * membuka shift. Aturan ini berlaku untuk web dan API karena
+     * dijaga di service, bukan di controller.
+     */
+    private function requireOpenShift(int $userId, int $outletId): void
+    {
+        $user = User::findOrFail($userId);
+
+        if ($user->hasRole('owner')) {
+            return;
+        }
+
+        $open = Shift::open()
+            ->where('user_id', $user->id)
+            ->where('outlet_id', $outletId)
+            ->exists();
+
+        if (! $open) {
+            throw ValidationException::withMessages([
+                'shift' => 'Buka shift kasir dulu di outlet ini sebelum bertransaksi.',
+            ]);
+        }
     }
 
     /**

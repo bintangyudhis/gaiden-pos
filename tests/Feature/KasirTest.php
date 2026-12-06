@@ -6,6 +6,7 @@ use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\ShiftService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -35,6 +36,7 @@ class KasirTest extends TestCase
         $this->outlet = Outlet::factory()->create();
         $this->kopi = Product::factory()->create(['selling_price' => 12000, 'stock' => 10]);
         $this->teh = Product::factory()->create(['selling_price' => 7000, 'stock' => 5]);
+        app(ShiftService::class)->openShift($this->kasir->id, $this->outlet->id, 100000);
     }
 
     private function cartPayload(array $overrides = []): array

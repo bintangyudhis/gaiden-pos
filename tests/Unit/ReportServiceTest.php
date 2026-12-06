@@ -11,6 +11,7 @@ use App\Models\SaleItem;
 use App\Models\User;
 use App\Services\ReportService;
 use App\Services\SaleService;
+use App\Services\ShiftService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -215,6 +216,8 @@ class ReportServiceTest extends TestCase
 
     public function test_checkout_menyimpan_cost_dari_harga_beli(): void
     {
+        app(ShiftService::class)->openShift($this->kasir1->id, $this->outlet->id, 100000);
+
         $sale = app(SaleService::class)->checkout($this->kasir1->id, [
             'outlet_id' => $this->outlet->id,
             'items' => [['product_id' => $this->kopi->id, 'qty' => 1, 'discount' => 0]],

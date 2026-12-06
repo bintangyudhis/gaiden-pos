@@ -119,7 +119,7 @@ class CashierController extends Controller
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $sale = $this->sales->completeHeld($sale, $data['payments']);
+        $sale = $this->sales->completeHeld($request->user()->id, $sale, $data['payments']);
 
         return redirect()->route('penjualan.struk', $sale)
             ->with('success', 'Transaksi '.$sale->invoice_number.' selesai.');
