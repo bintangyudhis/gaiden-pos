@@ -21,6 +21,7 @@ const NAV_ITEMS = [
     { label: 'Hutang Pemasok', href: 'hutang.index', pattern: 'hutang.*' },
     { label: 'Laporan', href: 'laporan.index', pattern: 'laporan.*' },
     { label: 'Log Aktivitas', href: 'log.index', pattern: 'log.*', permission: 'log-lihat' },
+    { label: 'Pengguna', href: 'pengguna.index', pattern: 'pengguna.*', permission: 'pengguna-kelola' },
 ];
 
 function SidebarContent({ onNavigate }) {
