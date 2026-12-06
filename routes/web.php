@@ -21,6 +21,7 @@ use App\Http\Controllers\StockTransferController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SupplierDebtController;
 use App\Http\Controllers\UnitController;
+use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -74,6 +75,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('pemasok', SupplierController::class)
         ->except(['create', 'edit', 'show'])
         ->middleware('permission:supplier-kelola');
+
+    Route::resource('pengguna', UserController::class)
+        ->except(['create', 'edit', 'show'])
+        ->middleware('permission:pengguna-kelola')
+        ->parameters(['pengguna' => 'pengguna']);
 
     Route::resource('outlet', OutletController::class)
         ->except(['create', 'edit', 'show'])
