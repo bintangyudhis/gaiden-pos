@@ -66,7 +66,7 @@ class SaleController extends Controller
             'void_reason' => ['required', 'string', 'max:500'],
         ]);
 
-        $this->sales->void($penjualan, $data['void_reason']);
+        $this->sales->void($request->user()->id, $penjualan, $data['void_reason']);
 
         return redirect()->route('penjualan.show', $penjualan)
             ->with('success', 'Transaksi '.$penjualan->invoice_number.' dibatalkan, stok dikembalikan.');

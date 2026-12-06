@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
 use App\Models\Payment;
 use App\Models\Sale;
 use App\Models\Shift;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -31,7 +33,7 @@ class ShiftService
             ]);
         }
 
-        return Shift::create([
+        $shift = Shift::create([
             'user_id' => $user->id,
             'outlet_id' => $outletId,
             'opened_at' => now(),
@@ -39,6 +41,16 @@ class ShiftService
             'status' => Shift::STATUS_OPEN,
             'notes' => $notes,
         ]);
+
+        ActivityLogger::log(
+            $user,
+            ActivityLog::ACTION_SHIFT_DIBUKA,
+            'Shift dibuka di '.$shift->outlet->name.' dengan modal awal Rp'.number_format($openingCash, 0, ',', '.').'.',
+            $shift,
+            ['opening_cash' => round($openingCash, 2)],
+        );
+
+        return $shift;
     }
 
     /**
@@ -51,7 +63,7 @@ class ShiftService
             throw ValidationException::withMessages(['shift' => 'Shift ini sudah ditutup.']);
         }
 
-        return DB::transaction(function () use ($shift, $closingCash, $notes) {
+        $closed = DB::transaction(function () use ($shift, $closingCash, $notes) {
             $closedAt = now();
             $expected = $this->expectedCash($shift, $closedAt);
 
@@ -66,6 +78,20 @@ class ShiftService
 
             return $shift->fresh();
         });
+
+        ActivityLogger::log(
+            $closed->user,
+            ActivityLog::ACTION_SHIFT_DITUTUP,
+            'Shift di '.$closed->outlet->name.' ditutup, selisih kas Rp'.number_format((float) $closed->difference, 0, ',', '.').'.',
+            $closed,
+            [
+                'expected_cash' => (float) $closed->expected_cash,
+                'closing_cash' => (float) $closed->closing_cash,
+                'difference' => (float) $closed->difference,
+            ],
+        );
+
+        return $closed;
     }
 
     /**

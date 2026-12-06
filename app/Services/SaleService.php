@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ActivityLog;
 use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\Product;
@@ -11,6 +12,7 @@ use App\Models\Shift;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -106,7 +108,7 @@ class SaleService
     {
         $this->requireOpenShift($userId, (int) $data['outlet_id']);
 
-        return DB::transaction(function () use ($userId, $data) {
+        $sale = DB::transaction(function () use ($userId, $data) {
             $outlet = Outlet::findOrFail($data['outlet_id']);
 
             $customer = isset($data['customer_id'])
@@ -202,6 +204,16 @@ class SaleService
 
             return $sale->fresh(['items', 'payments']);
         });
+
+        ActivityLogger::log(
+            User::find($userId),
+            ActivityLog::ACTION_PENJUALAN_DIBUAT,
+            'Transaksi '.$sale->invoice_number.' selesai, total Rp'.number_format((float) $sale->grand_total, 0, ',', '.').'.',
+            $sale,
+            ['grand_total' => (float) $sale->grand_total],
+        );
+
+        return $sale;
     }
 
     /**
@@ -270,7 +282,7 @@ class SaleService
 
         $this->requireOpenShift($userId, (int) $sale->outlet_id);
 
-        return DB::transaction(function () use ($sale, $payments) {
+        $completed = DB::transaction(function () use ($sale, $payments) {
             $sale->load('items');
             $paid = $this->validatePayments($payments, (float) $sale->grand_total);
 
@@ -289,18 +301,28 @@ class SaleService
 
             return $sale->fresh(['items', 'payments']);
         });
+
+        ActivityLogger::log(
+            User::find($userId),
+            ActivityLog::ACTION_PENJUALAN_DIBUAT,
+            'Transaksi ditahan '.$completed->invoice_number.' diselesaikan, total Rp'.number_format((float) $completed->grand_total, 0, ',', '.').'.',
+            $completed,
+            ['grand_total' => (float) $completed->grand_total],
+        );
+
+        return $completed;
     }
 
     /**
      * Batalkan transaksi selesai: stok dikembalikan, status jadi voided.
      */
-    public function void(Sale $sale, ?string $reason): Sale
+    public function void(int $userId, Sale $sale, ?string $reason): Sale
     {
         if (! $sale->isCompleted()) {
             throw ValidationException::withMessages(['sale' => 'Hanya transaksi selesai yang bisa dibatalkan.']);
         }
 
-        return DB::transaction(function () use ($sale, $reason) {
+        $voided = DB::transaction(function () use ($sale, $reason) {
             $sale->load('items');
 
             foreach ($sale->items as $item) {
@@ -324,6 +346,16 @@ class SaleService
 
             return $sale->fresh(['items', 'payments']);
         });
+
+        ActivityLogger::log(
+            User::find($userId),
+            ActivityLog::ACTION_PENJUALAN_DIBATALKAN,
+            'Transaksi '.$voided->invoice_number.' dibatalkan'.($reason ? ': '.$reason : '.'),
+            $voided,
+            ['grand_total' => (float) $voided->grand_total, 'void_reason' => $reason],
+        );
+
+        return $voided;
     }
 
     /**

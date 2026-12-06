@@ -109,7 +109,7 @@ class ShiftServiceTest extends TestCase
             'payments' => [['method' => 'tunai', 'amount' => 10000]],
         ]);
 
-        app(SaleService::class)->void($sale, 'Salah input');
+        app(SaleService::class)->void($this->kasir->id, $sale, 'Salah input');
 
         $this->assertSame(50000.0, $this->shifts->expectedCash($shift));
     }
