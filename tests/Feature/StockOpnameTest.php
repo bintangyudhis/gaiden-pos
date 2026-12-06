@@ -8,6 +8,7 @@ use App\Models\StockMovement;
 use App\Models\StockOpname;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\ShiftService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -128,6 +129,7 @@ class StockOpnameTest extends TestCase
     {
         $outlet = Outlet::factory()->create();
         $this->utama->update(['outlet_id' => $outlet->id]);
+        app(ShiftService::class)->openShift($this->kasir->id, $outlet->id, 100000);
 
         $this->actingAs($this->kasir)->post('/kasir', [
             'outlet_id' => $outlet->id,

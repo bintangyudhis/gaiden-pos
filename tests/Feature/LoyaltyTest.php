@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\ShiftService;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -37,6 +38,7 @@ class LoyaltyTest extends TestCase
         $this->outlet = Outlet::factory()->create();
         $this->kopi = Product::factory()->create(['selling_price' => 100000, 'stock' => 10]);
         $this->member = Customer::factory()->create(['is_member' => true, 'points' => 100]);
+        app(ShiftService::class)->openShift($this->kasir->id, $this->outlet->id, 100000);
         Promo::create([
             'code' => 'HEMAT10',
             'name' => 'Hemat 10%',
