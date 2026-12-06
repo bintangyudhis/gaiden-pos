@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerController;
@@ -146,6 +147,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/pembelian/{pembelian}/batal', [PurchaseController::class, 'cancel'])->name('pembelian.cancel');
         Route::get('/pembelian/{pembelian}/terima', [PurchaseReceiptController::class, 'create'])->name('penerimaan.create');
         Route::post('/pembelian/{pembelian}/terima', [PurchaseReceiptController::class, 'store'])->name('penerimaan.store');
+    });
+
+    Route::middleware('permission:log-lihat')->group(function () {
+        Route::get('/log', [ActivityLogController::class, 'index'])->name('log.index');
     });
 
     Route::middleware('permission:laporan-lihat')->group(function () {

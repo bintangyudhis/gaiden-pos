@@ -20,6 +20,7 @@ const NAV_ITEMS = [
     { label: 'Pembelian', href: 'pembelian.index', pattern: 'pembelian.*' },
     { label: 'Hutang Pemasok', href: 'hutang.index', pattern: 'hutang.*' },
     { label: 'Laporan', href: 'laporan.index', pattern: 'laporan.*' },
+    { label: 'Log Aktivitas', href: 'log.index', pattern: 'log.*', permission: 'log-lihat' },
 ];
 
 function SidebarContent({ onNavigate }) {
