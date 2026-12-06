@@ -8,6 +8,7 @@ use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\Unit;
+use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Database\Seeder;
 
@@ -93,5 +94,9 @@ class MasterDataSeeder extends Seeder
             'name' => 'Gudang Utama',
             'address' => 'Jl. Merdeka No. 1, Purwokerto',
         ]);
+
+        // Akun kasir contoh bekerja di Outlet Pusat, supaya demo shift
+        // dan batas outlet langsung terlihat setelah seed.
+        User::where('email', 'kasir@gaidenpos.test')->update(['outlet_id' => $outlet->id]);
     }
 }
