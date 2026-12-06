@@ -122,7 +122,7 @@ online (lihat issue #10).
 5. Pembelian, penerimaan barang, hutang pemasok (Hari 4, selesai)
 6. Promo, diskon, PPN 11%, loyalty member (Hari 5, selesai)
 7. Laporan penjualan dan laba + ekspor Excel (Hari 6, selesai)
-8. Multi-outlet, shift kasir, peran dan log aktivitas
+8. Multi-outlet, shift kasir, peran dan log aktivitas (Hari 7, selesai)
 9. API Sanctum, integrasi, mode offline
 10. Audit menyeluruh + README final
 
@@ -219,3 +219,31 @@ barang (pakai CSV atau persempit tanggal untuk rentang lebih besar);
 laporan hanya menghitung transaksi selesai, transaksi ditahan dan batal
 tidak masuk. Total 183 tes, 622 assertions, semua lolos. Halaman
 laporan dan kedua ekspor sudah dicoba lewat server lokal.
+
+Hari 7 (6 Des 2026): multi-outlet, shift kasir, peran dan log aktivitas
+selesai (issue #9). Shift kasir (izin shift-akses, owner, admin, kasir):
+kasir wajib membuka shift dengan modal awal sebelum bisa bertransaksi,
+checkout, tahan, dan selesaikan transaksi ditahan ditolak bila tidak ada
+shift terbuka di outlet itu, aturan dijaga di SaleService supaya berlaku
+untuk web dan API; tutup shift menghitung kas yang seharusnya ada (modal
+awal + pembayaran tunai selama shift) dan selisihnya, pembayaran non-tunai
+dan transaksi batal tidak masuk hitungan; pemilik dikecualikan dari
+wajib shift supaya bisa koreksi; dasbor menampilkan shift yang sedang
+berjalan dan kas yang seharusnya ada saat itu. Peran dan pengguna (izin
+pengguna-kelola, hanya pemilik): halaman Pengguna untuk menambah pengguna,
+mengubah peran (owner, admin, kasir) dan outlet asal, serta menghapus
+pengguna; peran akun sendiri tidak bisa diubah dan akun sendiri tidak bisa
+dihapus. Multi-outlet: pengguna bisa dipasangi outlet asal (kolom baru
+users.outlet_id); kasir dengan outlet asal hanya melihat outlet itu di
+kasir dan ditolak checkout di outlet lain, pemilik dan admin bebas semua
+outlet; akun kasir contoh di seeder dipasangi Outlet Pusat. Log aktivitas:
+semua kejadian penting tercatat (login, transaksi dibuat, transaksi
+dibatalkan, shift dibuka, shift ditutup, pengguna dibuat/diubah/dihapus)
+dengan pelaku, outlet, keterangan, dan alamat IP; halaman Log Aktivitas
+(izin log-lihat, owner dan admin; kasir ditolak) dengan filter pengguna,
+aksi, dan tanggal; log tidak bisa dihapus dari aplikasi. Menu samping
+hanya menampilkan Shift, Log Aktivitas, dan Pengguna bila pengguna punya
+izinnya. Total 216 tes, 712 assertions, semua lolos. Batasan yang
+diketahui: shift dihitung per kasir, bukan per perangkat kasir, jadi dua
+kasir tidak bisa berbagi satu laci yang sama; log aktivitas belum punya
+ekspor.
