@@ -4,6 +4,7 @@ import { useState } from 'react';
 const NAV_ITEMS = [
     { label: 'Dasbor', href: 'dashboard', pattern: 'dashboard' },
     { label: 'Kasir', href: 'kasir.index', pattern: 'kasir.*' },
+    { label: 'Shift', href: 'shift.index', pattern: 'shift.*', permission: 'shift-akses' },
     { label: 'Penjualan', href: 'penjualan.index', pattern: 'penjualan.*' },
     { label: 'Produk', href: 'produk.index', pattern: 'produk.*' },
     { label: 'Kategori', href: 'kategori.index', pattern: 'kategori.*' },
@@ -22,6 +23,12 @@ const NAV_ITEMS = [
 ];
 
 function SidebarContent({ onNavigate }) {
+    const { auth } = usePage().props;
+    const permissions = auth.permissions || [];
+    const visibleItems = NAV_ITEMS.filter(
+        (item) => !item.permission || permissions.includes(item.permission),
+    );
+
     return (
         <div className="flex h-full flex-col bg-[#0F172A]">
             <div className="flex h-16 items-center border-b border-slate-700 px-5">
@@ -36,7 +43,7 @@ function SidebarContent({ onNavigate }) {
 
             <nav className="flex-1 overflow-y-auto px-3 py-4">
                 <ul className="space-y-1">
-                    {NAV_ITEMS.map((item) => {
+                    {visibleItems.map((item) => {
                         const active = route().current(item.pattern);
 
                         return (
