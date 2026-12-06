@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\ActivityLog;
+use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,6 +34,12 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
+
+        ActivityLogger::log(
+            $request->user(),
+            ActivityLog::ACTION_LOGIN,
+            $request->user()->name.' masuk ke aplikasi.',
+        );
 
         return redirect()->intended(route('dashboard', absolute: false));
     }
