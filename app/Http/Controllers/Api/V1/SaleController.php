@@ -15,6 +15,7 @@ class SaleController extends Controller
     public function index(Request $request): JsonResponse
     {
         $sales = Sale::with(['outlet:id,name', 'customer:id,name'])
+            ->when($this->isScopedToOwnOutlet($request->user()), fn ($q) => $q->where('outlet_id', $request->user()->outlet_id))
             ->when($request->input('outlet_id'), fn ($q, $id) => $q->where('outlet_id', $id))
             ->when($request->input('status'), fn ($q, $status) => $q->where('status', $status))
             ->when($request->input('search'), fn ($q, $term) => $q->where('invoice_number', 'like', "%{$term}%"))
@@ -24,15 +25,24 @@ class SaleController extends Controller
         return response()->json($sales);
     }
 
-    public function show(Sale $sale): JsonResponse
+    public function show(Request $request, Sale $sale): JsonResponse
     {
+        $this->ensureSaleVisible($request->user(), $sale);
+
         return response()->json($sale->load(['outlet', 'customer', 'items', 'payments']));
     }
 
     public function store(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         $data = $request->validate([
-            'outlet_id' => ['required', 'exists:outlets,id'],
+            'outlet_id' => ['required', 'exists:outlets,id', function ($attribute, $value, $fail) use ($user) {
+                if ($user->outlet_id && ! $user->hasRole('owner') && ! $user->hasRole('admin')
+                    && (int) $value !== (int) $user->outlet_id) {
+                    $fail('Kasir hanya bisa bertransaksi di outlet asalnya.');
+                }
+            }],
             'customer_id' => ['nullable', 'exists:customers,id'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'exists:products,id'],
@@ -53,5 +63,45 @@ class SaleController extends Controller
         $sale = $this->sales->checkout($request->user()->id, $data);
 
         return response()->json($sale->load(['items', 'payments']), 201);
+    }
+
+    /**
+     * Batalkan transaksi selesai lewat API. Butuh izin
+     * penjualan-batalkan (owner/admin) dan, untuk kasir yang
+     * punya outlet asal, transaksinya harus dari outlet itu.
+     */
+    public function void(Request $request, Sale $sale): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user->can('penjualan-batalkan')) {
+            abort(403, 'Tidak punya izin membatalkan penjualan.');
+        }
+
+        $this->ensureSaleVisible($user, $sale);
+
+        $data = $request->validate([
+            'void_reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        $voided = $this->sales->void($user->id, $sale, $data['void_reason']);
+
+        return response()->json($voided->load(['items', 'payments']));
+    }
+
+    /**
+     * Kasir dengan outlet asal hanya boleh melihat transaksi
+     * outletnya sendiri; pemilik dan admin bebas semua outlet.
+     */
+    private function isScopedToOwnOutlet($user): bool
+    {
+        return (bool) $user->outlet_id && ! $user->hasRole('owner') && ! $user->hasRole('admin');
+    }
+
+    private function ensureSaleVisible($user, Sale $sale): void
+    {
+        if ($this->isScopedToOwnOutlet($user) && (int) $sale->outlet_id !== (int) $user->outlet_id) {
+            abort(404);
+        }
     }
 }
