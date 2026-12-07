@@ -69,7 +69,11 @@ Seeder membuat 3 akun demo (kata sandi semua: `password`):
 | admin  | admin@gaidenpos.test   |
 | kasir  | kasir@gaidenpos.test   |
 
-Ganti kata sandi demo sebelum dipakai di luar latihan.
+Ganti kata sandi demo sebelum dipakai di luar latihan. Untuk
+pengembangan lokal, ubah `APP_DEBUG=true` di `.env` (`.env.example`
+sengaja `false` supaya instalasi produksi tidak menampilkan jejak
+galat); di server produksi biarkan `false` dan matikan `expose_php`
+di php.ini supaya header `X-Powered-By` tidak bocor.
 
 ## Cara menjalankan
 
