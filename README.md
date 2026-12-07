@@ -90,28 +90,85 @@ Buka http://127.0.0.1:8000 lalu masuk dengan salah satu akun demo.
 ## Menghubungkan ke website lain (API v1)
 
 Semua endpoint memakai token Sanctum (`Authorization: Bearer <token>`) dan
-dibatasi 60 request/menit. Token dibuat dari akun pemilik (menu profil, dibuat
-di hari API).
+dibatasi 60 request/menit. Token dibuat di halaman Profil > Token API
+(nama + masa berlaku 7/30/90/365 hari atau tanpa batas; token mentah hanya
+tampil sekali), atau lewat endpoint `POST /api/v1/tokens` dengan token lain
+yang sudah ada. Token yang kedaluwarsa atau dicabut menjawab 401.
+
+Format respons konsisten: daftar memakai paginasi Laravel (`data`,
+`current_page`, `per_page`, `total`); satu objek memakai JSON objek
+langsung; galat memakai `message` dan `errors` (validasi = 422).
+Kasir dengan outlet asal hanya melihat dan bertransaksi di outlet itu
+(daftar dan detail penjualan di luar outletnya menjawab 404); pemilik
+dan admin bebas semua outlet. Checkout API tetap wajib shift terbuka
+(kecuali pemilik), sama seperti kasir web.
 
 | Endpoint               | Keterangan                              |
 | ---------------------- | --------------------------------------- |
+| `GET /api/v1/me` | Profil pemilik token (nama, email, peran, outlet asal) |
+| `GET /api/v1/outlets` | Outlet yang boleh dipakai token ini |
+| `GET /api/v1/tokens` | Daftar token sendiri (tanpa token mentah) |
+| `POST /api/v1/tokens` | Buat token (`name`, `expires_in_days` 1-365) |
+| `DELETE /api/v1/tokens/{id}` | Cabut token sendiri |
 | `GET /api/v1/products` | Daftar produk aktif, `search`, `category_id`, `per_page` (maks 100) |
 | `GET /api/v1/products/{id}` | Satu produk beserta kategori dan satuan |
 | `GET /api/v1/categories` | Daftar kategori aktif beserta jumlah produk |
-| `GET /api/v1/sales` | Daftar penjualan, filter `outlet_id`, `status`, `search`, `per_page` (maks 100) |
+| `GET /api/v1/sales` | Daftar penjualan, filter `outlet_id`, `status`, `search`, `per_page` (maks 100). Untuk laporan: `status=completed` + rentang tanggal diolah di sisi pemanggil |
 | `GET /api/v1/sales/{id}` | Satu penjualan beserta barang dan pembayaran |
-| `POST /api/v1/sales` | Buat transaksi kasir (keranjang + pembayaran), harga dihitung server. Terima juga `promo_code` dan `points_redeemed` (member); respons memuat `promo_code`, `promo_discount`, `points_redeemed`, `points_earned` |
+| `POST /api/v1/sales` | Buat transaksi kasir (keranjang + pembayaran), harga dihitung server. Terima juga `promo_code` dan `points_redeemed` (member); respons memuat `promo_code`, `promo_discount`, `points_redeemed`, `points_earned`. Dukung header `Idempotency-Key` (lihat Mode offline) |
+| `POST /api/v1/sales/{id}/void` | Batalkan transaksi selesai (`void_reason` wajib, butuh izin penjualan-batalkan). Stok dikembalikan, poin dan pemakaian promo dibalikkan |
+| `GET /api/v1/purchases` | Daftar pembelian (PO) |
+| `GET /api/v1/purchases/{id}` | Satu pembelian beserta barangnya |
+| `POST /api/v1/purchases` | Buat PO draf |
 
 Contoh:
 
 ```bash
+# 1. Ambil token (simpan token mentahnya, hanya tampil sekali)
+curl -s -X POST http://127.0.0.1:8000/api/v1/tokens \
+  -H "Authorization: Bearer <token-lama>" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "integrasi-toko", "expires_in_days": 90}'
+
+# 2. Cek siapa pemilik token dan stok produk
+curl -H "Authorization: Bearer <token>" \
+  http://127.0.0.1:8000/api/v1/me
 curl -H "Authorization: Bearer <token>" \
   "http://127.0.0.1:8000/api/v1/products?search=kopi"
+
+# 3. Buat penjualan (PPN 11% dihitung server; kirim ulang dengan
+#    Idempotency-Key yang sama mengembalikan transaksi yang sama)
+curl -s -X POST http://127.0.0.1:8000/api/v1/sales \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-toko-2026-12-07-001" \
+  -d '{"outlet_id": 1, "items": [{"product_id": 3, "qty": 2}],
+       "payments": [{"method": "tunai", "amount": 10000}]}'
+
+# 4. Ambil data laporan (transaksi selesai di satu outlet)
+curl -H "Authorization: Bearer <token>" \
+  "http://127.0.0.1:8000/api/v1/sales?outlet_id=1&status=completed&per_page=100"
 ```
 
-Rencana integrasi berikutnya: webhook pembayaran Midtrans/Xendit, WhatsApp
-gateway untuk kirim struk, dan antre transaksi offline yang di-sync saat
-online (lihat issue #10).
+Rencana integrasi berikutnya: webhook pembayaran Midtrans/Xendit dan
+WhatsApp gateway untuk kirim struk.
+
+## Mode offline
+
+Kasir tetap bisa mencatat transaksi saat koneksi putus. Layar kasir
+menampilkan penanda "Anda sedang offline" dan jumlah transaksi yang
+menunggu. Checkout yang ditekan saat offline disimpan di antrean
+(localStorage browser) beserta kunci idempotency-nya; begitu online,
+antrean diputar otomatis ke server (atau lewat tombol "Sinkronkan
+sekarang"). Server menolak duplikat: kirim ulang kunci yang sama
+mengembalikan transaksi pertama, jadi sinkronisasi yang terputus lalu
+diulang tidak membuat dua transaksi. Header `Idempotency-Key` (1-100
+karakter, unik per pengguna) juga bisa dipakai langsung di
+`POST /api/v1/sales`; kirim ulang kunci yang sama menjawab 201 dengan
+transaksi yang sama, kunci yang dipakai transaksi gagal (mis. stok
+kurang) boleh dipakai lagi. Batasan: hanya checkout baru yang
+diantrekan; menyelesaikan transaksi ditahan tetap butuh koneksi, dan
+stok yang tampil saat offline adalah stok terakhir sebelum putus.
 
 ## Modul (rencana 2 minggu, 30 Nov - 13 Des 2026)
 
@@ -123,10 +180,38 @@ online (lihat issue #10).
 6. Promo, diskon, PPN 11%, loyalty member (Hari 5, selesai)
 7. Laporan penjualan dan laba + ekspor Excel (Hari 6, selesai)
 8. Multi-outlet, shift kasir, peran dan log aktivitas (Hari 7, selesai)
-9. API Sanctum, integrasi, mode offline
-10. Audit menyeluruh + README final
+9. API Sanctum, integrasi, mode offline (Hari 8, selesai)
+10. Audit menyeluruh + README final (Hari 8, selesai)
 
-Daftar issue rencana fitur ada di tab Issues repo ini (#1-#10).
+Daftar issue rencana fitur ada di tab Issues repo ini (#1-#10, semua
+tertutup).
+
+## Batasan yang diketahui
+
+- Transfer stok selalu diterima penuh, belum ada terima sebagian
+  (Hari 3); terima barang selalu ke gudang yang tertulis di PO,
+  belum bisa ubah gudang saat terima; retur ke pemasok belum ada
+  (Hari 4).
+- Promo dan tukar poin hanya berlaku di checkout langsung, belum bisa
+  dipakai pada transaksi ditahan; tidak ada tier member, hanya member
+  atau bukan (Hari 5).
+- Ekspor XLSX detail penjualan dibatasi 5.000 baris barang (pakai CSV
+  atau persempit tanggal untuk rentang lebih besar); laporan hanya
+  menghitung transaksi selesai, transaksi ditahan dan batal tidak
+  masuk (Hari 6).
+- Shift dihitung per kasir, bukan per perangkat kasir, jadi dua kasir
+  tidak bisa berbagi satu laci yang sama; log aktivitas belum punya
+  ekspor (Hari 7).
+- Mode offline hanya mengantrekan checkout baru; menyelesaikan
+  transaksi ditahan tetap butuh koneksi; stok yang tampil saat offline
+  adalah stok terakhir sebelum putus (Hari 8).
+- Kunci idempotency disimpan tanpa masa kedaluwarsa otomatis; baris
+  lama perlu dibersihkan manual dari basis data bila menumpuk
+  (Hari 8).
+- Belum ada webhook pembayaran dan WhatsApp gateway; belum ada
+  pengujian di MySQL/PostgreSQL produksi (pengembangan dan tes memakai
+  SQLite); belum ada uji browser sungguhan untuk antrean offline
+  (baru diuji lewat tes HTTP sinkronisasi dan build Vite).
 
 ## Dependensi + versi
 
@@ -247,3 +332,33 @@ izinnya. Total 216 tes, 712 assertions, semua lolos. Batasan yang
 diketahui: shift dihitung per kasir, bukan per perangkat kasir, jadi dua
 kasir tidak bisa berbagi satu laci yang sama; log aktivitas belum punya
 ekspor.
+
+Hari 8 (7 Des 2026): API Sanctum, integrasi, mode offline, audit, dan
+README final selesai (issue #10, proyek Gaiden POS selesai). Token API:
+endpoint buat/lihat/cabut token (masa berlaku 1-365 hari), token
+kedaluwarsa menjawab 401, token mentah hanya tampil sekali; halaman
+Profil > Token API untuk kelola token dari web. Endpoint baru
+`/api/v1/me` dan `/api/v1/outlets`; void penjualan lewat API
+(`/api/v1/sales/{id}/void`, butuh izin penjualan-batalkan, stok
+dikembalikan, poin dan pemakaian promo dibalikkan). Penegakan outlet di
+API: kasir dengan outlet asal ditolak checkout di outlet lain dan hanya
+melihat penjualan outletnya (daftar dan detail di luar outletnya
+menjawab 404); checkout API tetap wajib shift terbuka. Mode offline:
+kunci idempotency (`Idempotency-Key`) di API dan kasir web, kirim ulang
+kunci yang sama mengembalikan transaksi pertama; layar kasir menampilkan
+penanda offline, antrean transaksi di localStorage, sinkronisasi
+otomatis saat online dan tombol sinkron manual, respons JSON
+sinkronisasi. Audit: sapuan secret di riwayat git bersih (hanya nilai
+demo/tes), `composer audit` tanpa advisori, login dibatasi 5 percobaan
+oleh Breeze, API dibatasi 60/menit, header keamanan ditambahkan
+(nosniff, SAMEORIGIN, referrer, permissions) beserta tesnya, dan
+`.env.example` diubah ke APP_DEBUG=false. Uji server lokal: halaman
+login 200, API tanpa token 401, `/me`, produk, dan outlet menjawab data
+asli, dua POST penjualan dengan kunci sama mengembalikan transaksi yang
+sama lalu void lewat API mengembalikannya ke voided. Batasan yang
+diketahui: antrean offline belum diuji di browser sungguhan (baru tes
+HTTP dan build Vite); kunci idempotency tanpa kedaluwarsa otomatis;
+`npm audit` tidak bisa jalan karena kebijakan proxy jaringan VM;
+X-Powered-By masih tampil di server bawaan PHP (matikan expose_php di
+php.ini produksi). Total 249 tes, 830 assertions, semua lolos; build
+Vite lolos.
