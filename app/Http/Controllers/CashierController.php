@@ -109,7 +109,7 @@ class CashierController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $data = $this->validateCart($request);
 
@@ -120,6 +120,15 @@ class CashierController extends Controller
             $existing = $this->idempotency->lookup($request->user()->id, $key, IdempotencyService::ENDPOINT_WEB_SALE);
 
             if ($existing !== null && $existing->sale_id !== null) {
+                if ($request->header('X-Offline-Sync') === '1') {
+                    return response()->json([
+                        'id' => $existing->sale->id,
+                        'invoice_number' => $existing->sale->invoice_number,
+                        'grand_total' => (float) $existing->sale->grand_total,
+                        'receipt_url' => route('penjualan.struk', $existing->sale),
+                    ]);
+                }
+
                 return redirect()->route('penjualan.struk', $existing->sale_id)
                     ->with('success', 'Transaksi '.$existing->sale->invoice_number.' selesai.');
             }
@@ -147,6 +156,17 @@ class CashierController extends Controller
 
         if ($claim !== null) {
             $this->idempotency->complete($claim, 302, null, $sale->id);
+        }
+
+        // Sinkronisasi antrean offline meminta JSON, bukan redirect
+        // Inertia, supaya klien tahu transaksi mana yang sudah masuk.
+        if ($request->header('X-Offline-Sync') === '1') {
+            return response()->json([
+                'id' => $sale->id,
+                'invoice_number' => $sale->invoice_number,
+                'grand_total' => (float) $sale->grand_total,
+                'receipt_url' => route('penjualan.struk', $sale),
+            ], 201);
         }
 
         return redirect()->route('penjualan.struk', $sale)
