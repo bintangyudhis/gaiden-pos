@@ -3,6 +3,7 @@ import Modal from '@/Components/Modal';
 import Pagination from '@/Components/Pagination';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { formatRupiah } from '@/utils/format';
+import { enqueueSale, loadQueue, removeQueuedSale } from '@/utils/offlineQueue';
 import { Head, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -89,8 +90,37 @@ export default function KasirIndex({
     const [showHeld, setShowHeld] = useState(false);
     const [payments, setPayments] = useState([{ method: 'tunai', amount: '', reference: '' }]);
     const [processing, setProcessing] = useState(false);
+    const [isOnline, setIsOnline] = useState(
+        typeof navigator === 'undefined' ? true : navigator.onLine,
+    );
+    const [queue, setQueue] = useState([]);
+    const [syncing, setSyncing] = useState(false);
+    const [syncMessage, setSyncMessage] = useState('');
     const { errors } = usePage().props;
     const searchTimer = useRef(null);
+
+    useEffect(() => {
+        setQueue(loadQueue());
+
+        const goOnline = () => setIsOnline(true);
+        const goOffline = () => setIsOnline(false);
+
+        window.addEventListener('online', goOnline);
+        window.addEventListener('offline', goOffline);
+
+        return () => {
+            window.removeEventListener('online', goOnline);
+            window.removeEventListener('offline', goOffline);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (isOnline && queue.length > 0) {
+            syncQueue();
+        }
+        // Hanya jalan saat status koneksi berubah.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOnline]);
 
     const selectedCustomer = useMemo(
         () => customers.find((c) => String(c.id) === String(customerId)) || null,
@@ -169,11 +199,77 @@ export default function KasirIndex({
         paidTotal >= totals.grandTotal &&
         (hasCash || paidTotal === totals.grandTotal);
 
+    const clearCartAfterCheckout = () => {
+        setCart([]);
+        setShowPayment(false);
+        setPromo(null);
+        setPromoCode('');
+        setPromoError('');
+        setPointsToRedeem('');
+    };
+
+    /**
+     * Putar antrean offline ke server. Tiap item membawa kunci
+     * idempotency-nya sendiri, jadi sinkronisasi yang terputus lalu
+     * diulang tidak membuat transaksi ganda. Item yang ditolak
+     * validasi (422, mis. stok sudah habis) dikeluarkan dari antrean
+     * supaya tidak mengulang selamanya; kasir memeriksanya manual.
+     */
+    const syncQueue = async () => {
+        const items = loadQueue();
+
+        if (syncing || items.length === 0) return;
+
+        setSyncing(true);
+        setSyncMessage('');
+
+        let done = 0;
+        let failed = 0;
+
+        for (const item of items) {
+            try {
+                await axios.post(route('kasir.store'), item.payload, {
+                    headers: {
+                        'Idempotency-Key': item.key,
+                        'X-Offline-Sync': '1',
+                        Accept: 'application/json',
+                    },
+                });
+                removeQueuedSale(item.key);
+                done += 1;
+            } catch (err) {
+                if (err.response?.status === 422) {
+                    removeQueuedSale(item.key);
+                }
+
+                failed += 1;
+
+                if (!err.response) {
+                    break;
+                }
+            }
+        }
+
+        setQueue(loadQueue());
+        setSyncing(false);
+
+        if (done > 0 && failed === 0) {
+            setSyncMessage(done + ' transaksi offline berhasil disinkronkan.');
+        } else if (done > 0) {
+            setSyncMessage(
+                done +
+                    ' transaksi tersinkron, ' +
+                    failed +
+                    ' gagal. Yang ditolak validasi (mis. stok habis) sudah dikeluarkan dari antrean, periksa riwayat penjualan.',
+            );
+        } else if (failed > 0) {
+            setSyncMessage('Sinkronisasi gagal, antrean tetap tersimpan. Coba lagi saat online.');
+        }
+    };
+
     const submitCheckout = (e) => {
         e.preventDefault();
         if (!paymentValid || processing) return;
-
-        setProcessing(true);
 
         const paymentPayload = payments.map((p) => ({
             method: p.method,
@@ -181,24 +277,44 @@ export default function KasirIndex({
             reference: p.reference || null,
         }));
 
+        const payload = { ...cartPayload(), payments: paymentPayload };
+
         const options = {
             onFinish: () => setProcessing(false),
-            onSuccess: () => {
-                setCart([]);
-                setShowPayment(false);
-                setPromo(null);
-                setPromoCode('');
-                setPromoError('');
-                setPointsToRedeem('');
-            },
+            onSuccess: clearCartAfterCheckout,
         };
 
         if (heldSale) {
+            if (!navigator.onLine) {
+                setSyncMessage('Menyelesaikan transaksi ditahan butuh koneksi internet.');
+                return;
+            }
+
+            setProcessing(true);
             router.post(route('kasir.complete', heldSale.id), { payments: paymentPayload }, options);
             return;
         }
 
-        router.post(route('kasir.store'), { ...cartPayload(), payments: paymentPayload }, options);
+        if (!navigator.onLine) {
+            enqueueSale(payload);
+            setQueue(loadQueue());
+            clearCartAfterCheckout();
+            setSyncMessage(
+                'Offline: transaksi disimpan di antrean dan akan disinkronkan saat online.',
+            );
+            return;
+        }
+
+        setProcessing(true);
+        router.post(route('kasir.store'), payload, options)?.catch?.(() => {
+            setProcessing(false);
+
+            if (!navigator.onLine) {
+                enqueueSale(payload);
+                setQueue(loadQueue());
+                setSyncMessage('Koneksi putus: transaksi disimpan di antrean.');
+            }
+        });
     };
 
     useEffect(() => {
@@ -331,6 +447,38 @@ export default function KasirIndex({
             }
         >
             <Head title="Kasir" />
+
+            {!isOnline && (
+                <div
+                    className="mb-4 rounded-md border border-amber-600/30 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800"
+                    role="status"
+                >
+                    Anda sedang offline. Checkout baru disimpan di antrean dan
+                    disinkronkan otomatis saat online kembali.
+                </div>
+            )}
+
+            {queue.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                    <p className="text-sm font-medium text-[#0F172A]">
+                        Antrean offline: {queue.length} transaksi menunggu sinkronisasi.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={syncQueue}
+                        disabled={!isOnline || syncing}
+                        className={btnPrimary}
+                    >
+                        {syncing ? 'Menyinkronkan...' : 'Sinkronkan sekarang (' + queue.length + ')'}
+                    </button>
+                </div>
+            )}
+
+            {syncMessage && (
+                <p className="mb-4 text-sm font-medium text-slate-700" role="status">
+                    {syncMessage}
+                </p>
+            )}
 
             <div className="grid gap-6 lg:grid-cols-5">
                 {/* Kiri: cari + grid produk */}
