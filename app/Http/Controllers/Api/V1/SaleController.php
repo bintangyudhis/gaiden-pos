@@ -4,13 +4,15 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Sale;
+use App\Services\IdempotencyService;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class SaleController extends Controller
 {
-    public function __construct(private SaleService $sales) {}
+    public function __construct(private SaleService $sales, private IdempotencyService $idempotency) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -60,9 +62,73 @@ class SaleController extends Controller
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $sale = $this->sales->checkout($request->user()->id, $data);
+        $key = $request->header('Idempotency-Key');
 
-        return response()->json($sale->load(['items', 'payments']), 201);
+        if ($key !== null && (strlen($key) < 1 || strlen($key) > 100)) {
+            return response()->json(['message' => 'Idempotency-Key harus 1 sampai 100 karakter.'], 422);
+        }
+
+        $claim = null;
+
+        if ($key !== null) {
+            $replay = $this->replayIfCompleted($request->user()->id, $key);
+
+            if ($replay !== null) {
+                return $replay;
+            }
+
+            $claim = $this->idempotency->claim($request->user()->id, $key, IdempotencyService::ENDPOINT_API_SALE);
+
+            if ($claim === null) {
+                $replay = $this->replayIfCompleted($request->user()->id, $key);
+
+                return $replay ?? response()->json(
+                    ['message' => 'Transaksi dengan kunci ini sedang diproses, coba lagi sebentar.'],
+                    409
+                );
+            }
+        }
+
+        try {
+            $sale = $this->sales->checkout($request->user()->id, $data);
+        } catch (\Throwable $e) {
+            // Transaksi gagal (mis. stok kurang) tidak boleh mengunci
+            // kunci selamanya; kirim ulang boleh mencoba lagi.
+            $claim?->delete();
+
+            throw $e;
+        }
+
+        $body = $sale->load(['items', 'payments'])->toArray();
+
+        if ($claim !== null) {
+            $this->idempotency->complete($claim, 201, $body, $sale->id);
+        }
+
+        return response()->json($body, 201);
+    }
+
+    /**
+     * Kirim ulang kunci yang sama mengembalikan respons transaksi
+     * pertama. null bila kunci belum pernah dipakai atau transaksinya
+     * masih berjalan (pemanggil menjawab 409).
+     */
+    private function replayIfCompleted(int $userId, string $key): ?JsonResponse
+    {
+        $existing = $this->idempotency->lookup($userId, $key, IdempotencyService::ENDPOINT_API_SALE);
+
+        if ($existing === null) {
+            return null;
+        }
+
+        if ($existing->isCompleted()) {
+            return response()->json($existing->response_body, $existing->response_status);
+        }
+
+        return response()->json(
+            ['message' => 'Transaksi dengan kunci ini sedang diproses, coba lagi sebentar.'],
+            409
+        );
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Services\IdempotencyService;
 use App\Services\PromoService;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,7 @@ use Inertia\Response;
 
 class CashierController extends Controller
 {
-    public function __construct(private SaleService $sales, private PromoService $promos) {}
+    public function __construct(private SaleService $sales, private PromoService $promos, private IdempotencyService $idempotency) {}
 
     public function index(Request $request): Response
     {
@@ -112,7 +113,41 @@ class CashierController extends Controller
     {
         $data = $this->validateCart($request);
 
-        $sale = $this->sales->checkout($request->user()->id, $data);
+        $key = $request->header('Idempotency-Key');
+        $claim = null;
+
+        if ($key !== null && strlen($key) >= 1 && strlen($key) <= 100) {
+            $existing = $this->idempotency->lookup($request->user()->id, $key, IdempotencyService::ENDPOINT_WEB_SALE);
+
+            if ($existing !== null && $existing->sale_id !== null) {
+                return redirect()->route('penjualan.struk', $existing->sale_id)
+                    ->with('success', 'Transaksi '.$existing->sale->invoice_number.' selesai.');
+            }
+
+            if ($existing !== null) {
+                return redirect()->route('kasir.index')
+                    ->with('error', 'Transaksi dengan kunci ini sedang diproses, coba lagi sebentar.');
+            }
+
+            $claim = $this->idempotency->claim($request->user()->id, $key, IdempotencyService::ENDPOINT_WEB_SALE);
+
+            if ($claim === null) {
+                return redirect()->route('kasir.index')
+                    ->with('error', 'Transaksi dengan kunci ini sedang diproses, coba lagi sebentar.');
+            }
+        }
+
+        try {
+            $sale = $this->sales->checkout($request->user()->id, $data);
+        } catch (\Throwable $e) {
+            $claim?->delete();
+
+            throw $e;
+        }
+
+        if ($claim !== null) {
+            $this->idempotency->complete($claim, 302, null, $sale->id);
+        }
 
         return redirect()->route('penjualan.struk', $sale)
             ->with('success', 'Transaksi '.$sale->invoice_number.' selesai.');
