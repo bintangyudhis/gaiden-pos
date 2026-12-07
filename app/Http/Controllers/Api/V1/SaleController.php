@@ -8,7 +8,6 @@ use App\Services\IdempotencyService;
 use App\Services\SaleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 class SaleController extends Controller
 {
