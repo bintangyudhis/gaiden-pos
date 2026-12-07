@@ -171,4 +171,33 @@ class ApiIdempotencyTest extends TestCase
         $this->assertSame(1, Sale::count());
         $this->assertSame(9, $product->fresh()->stock);
     }
+
+    public function test_kasir_web_sinkronisasi_offline_mengembalikan_json(): void
+    {
+        $kasir = User::factory()->create();
+        $kasir->assignRole('kasir');
+        $kasir->update(['outlet_id' => $this->outlet->id]);
+        Shift::create([
+            'user_id' => $kasir->id,
+            'outlet_id' => $this->outlet->id,
+            'opened_at' => now(),
+            'opening_cash' => 100000,
+            'status' => Shift::STATUS_OPEN,
+        ]);
+        $product = Product::factory()->create(['selling_price' => 50000, 'stock' => 10]);
+
+        $response = $this->actingAs($kasir)
+            ->withHeader('Idempotency-Key', 'sync-abc-123')
+            ->withHeader('X-Offline-Sync', '1')
+            ->withHeader('Accept', 'application/json')
+            ->postJson(route('kasir.store'), [
+                'outlet_id' => $this->outlet->id,
+                'items' => [['product_id' => $product->id, 'qty' => 1]],
+                'payments' => [['method' => 'tunai', 'amount' => 55500]],
+            ]);
+
+        $response->assertCreated();
+        $response->assertJsonStructure(['id', 'invoice_number', 'grand_total', 'receipt_url']);
+        $this->assertSame(1, Sale::count());
+    }
 }
